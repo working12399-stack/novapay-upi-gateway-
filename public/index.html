@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NovaPay UPI Gateway — Merchant Dashboard & UPI Intent Checkout</title>
+  <title>NovaPay UPI Gateway — Merchant Portal &amp; UPI Intent Checkout</title>
   <style>
     :root {
       --bg: #f6f8fb;
@@ -163,7 +163,7 @@
     <header>
       <div>
         <h1>NovaPay Ready-Made UPI Gateway</h1>
-        <p>Merchant balance, website/webhook setup, and UPI Intent + QR scanner checkout</p>
+        <p>Merchant balance, website/webhook setup, and hosted UPI Intent + QR checkout</p>
       </div>
       <div class="tabs">
         <button type="button" class="tab-btn active" id="tabDashBtn">Merchant Portal</button>
@@ -207,7 +207,7 @@
 
         <div class="card">
           <h2>2. Create UPI Payment Order</h2>
-          <p class="muted">Generates a UPI Intent URI and scannable QR code.</p>
+          <p class="muted">Generates a hosted checkout link, UPI Intent URI, and scannable QR code.</p>
           <form id="createOrderForm">
             <label for="amountRupeesInput">Amount (INR ₹)</label>
             <input id="amountRupeesInput" type="number" step="0.01" min="1" value="199.00" required />
@@ -226,7 +226,7 @@
 
       <div class="card">
         <h2>3. Recent Orders &amp; Status</h2>
-        <p class="muted">Click "Open Checkout" on any order to view UPI Intent apps, QR scanner, or test payment webhook.</p>
+        <p class="muted">Click "Open Checkout" to view the hosted payment page or copy the checkout link for a customer.</p>
         <div style="overflow-x: auto; margin-top: 10px;">
           <table>
             <thead>
@@ -294,7 +294,14 @@
       tabCheckoutBtn.classList.toggle("active", !isDash);
       portalView.classList.toggle("hidden", !isDash);
       checkoutView.classList.toggle("hidden", isDash);
-      if (!isDash) renderCheckout();
+
+      if (isDash) {
+        if (window.location.search || window.location.hash) {
+          history.replaceState(null, "", window.location.pathname);
+        }
+      } else {
+        renderCheckout();
+      }
     }
 
     tabDashBtn.addEventListener("click", () => switchTab("dash"));
@@ -328,13 +335,22 @@
       document.getElementById("webhookUrlInput").value = data.merchant.webhookUrl || "";
 
       currentOrders = data.orders || [];
-      if (!activeOrderId && currentOrders.length > 0) {
+
+      const params = new URLSearchParams(window.location.search);
+      const queryOrderId = params.get("orderId");
+
+      if (queryOrderId && currentOrders.some((o) => o.id === queryOrderId)) {
+        activeOrderId = queryOrderId;
+      } else if (!activeOrderId && currentOrders.length > 0) {
         activeOrderId = currentOrders[0].id;
       }
 
       renderOrdersTable();
       renderOrderSelector();
-      if (!checkoutView.classList.contains("hidden")) {
+
+      if (window.location.hash === "#checkout" && activeOrderId) {
+        switchTab("checkout");
+      } else if (!checkoutView.classList.contains("hidden")) {
         renderCheckout();
       }
     }
@@ -427,7 +443,10 @@
         </div>
 
         <div style="margin-top:10px;" class="muted">
-          Intent URI: <code>${order.upi.intentUri}</code>
+          Hosted Checkout Link: <code>${order.checkoutUrl}</code>
+        </div>
+        <div style="margin-top:6px;" class="muted">
+          UPI Intent URI: <code>${order.upi.intentUri}</code>
         </div>
       `;
     }
@@ -517,17 +536,8 @@
         showMsg(msgEl, "Select an order first.", true);
         return;
       }
-      const res = await fetch(`/v1/orders/${encodeURIComponent(activeOrderId)}/status`);
+      const res = await fetch(`/v1/orders/${encodeURIComponent(activeOrderId)}/status`, {
+        headers: { Authorization: "Bearer " + API_KEY }
+      });
       const data = await res.json();
-      if (!res.ok) {
-        showMsg(msgEl, data.error || "Status check failed", true);
-        return;
-      }
-      showMsg(msgEl, `Current status from API: ${data.status} (Order ${data.orderId})`);
-      await loadSummary();
-    });
-
-    loadSummary();
-  </script>
-</body>
-</html>
+      
