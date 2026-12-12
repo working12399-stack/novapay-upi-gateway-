@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaPay UPI Gateway — Merchant Portal &amp; UPI Intent Checkout</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success-bg: #dcfce7;
+      --success-text: #166534;
+      --warn-bg: #fef9c3;
+      --warn-text: #854d0e;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+    }
+    header h1 { font-size: 1.25rem; }
+    header p { font-size: 0.875rem; color: var(--muted); }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h2 { font-size: 1rem; margin-bottom: 10px; }
+    .stat-val { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-top: 10px; margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.92rem;
+    }
+    button.btn {
+      margin-top: 12px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button.btn:hover { background: var(--primary-hover); }
+    button.btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    button.btn-secondary {
+      background: #f1f5f9;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.btn-secondary:hover { background: #e2e8f0; }
+    button.btn-success { background: #15803d; }
+    button.btn-danger { background: #b91c1c; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .b-PAID { background: var(--success-bg); color: var(--success-text); }
+    .b-PENDING { background: var(--warn-bg); color: var(--warn-text); }
+    .b-FAILED { background: var(--err-bg); color: var(--err-text); }
+    .qr-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      margin-top: 12px;
+      background: #fafcff;
+    }
+    .qr-box img { width: 200px; height: 200px; }
+    .app-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .app-link {
+      text-decoration: none;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      background: #fff;
+    }
+    .msg {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .msg.show { display: block; }
+    .msg.ok { background: var(--success-bg); color: var(--success-text); }
+    .msg.err { background: var(--err-bg); color: var(--err-text); }
+    code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.82rem;
+      word-break: break-all;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>NovaPay Ready-Made UPI Gateway</h1>
+        <p>Merchant balance, website/webhook setup, and hosted UPI Intent + QR checkout</p>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab-btn active" id="tabDashBtn">Merchant Portal</button>
+        <button type="button" class="tab-btn" id="tabCheckoutBtn">UPI Checkout &amp; QR</button>
+      </div>
+    </header>
+
+    <section id="portalView">
+      <div class="grid">
+        <div class="card">
+          <div class="muted">Pending Balance (Net after MDR)</div>
+          <div class="stat-val" id="pendingBal">₹0.00</div>
+          <div class="muted" style="margin-top: 6px;">Updates automatically on verified webhook</div>
+        </div>
+        <div class="card">
+          <div class="muted">Active Merchant &amp; API Key</div>
+          <div style="margin-top: 6px; font-weight: 700;" id="merchantTitle">Merchant Demo Store</div>
+          <div class="muted" style="margin-top: 4px;">Key: <code id="apiKeyDisplay">sk_test_demo_123456</code></div>
+          <div class="muted" style="margin-top: 4px;">MDR Fee: <strong id="mdrDisplay">2%</strong></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>1. Add Website &amp; Webhook URL</h2>
+          <p class="muted">Configure the website owner's domain and server webhook endpoint.</p>
+          <form id="settingsForm">
+            <label for="bizNameInput">Business Name</label>
+            <input id="bizNameInput" type="text" value="Merchant Demo Store" required />
+
+            <label for="siteUrlInput">Website URL</label>
+            <input id="siteUrlInput" type="text" value="https://demostore.example.com" />
+
+            <label for="webhookUrlInput">Merchant Webhook URL (optional)</label>
+            <input id="webhookUrlInput" type="text" placeholder="https://merchant-site.com/api/webhook" />
+
+            <button type="submit" class="btn">Save Website Settings</button>
+            <div id="settingsMsg" class="msg"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>2. Create UPI Payment Order</h2>
+          <p class="muted">Generates a hosted checkout link, UPI Intent URI, and scannable QR code.</p>
+          <form id="createOrderForm">
+            <label for="amountRupeesInput">Amount (INR ₹)</label>
+            <input id="amountRupeesInput" type="number" step="0.01" min="1" value="199.00" required />
+
+            <label for="merchantOrderIdInput">Merchant Order ID</label>
+            <input id="merchantOrderIdInput" type="text" value="ORD-1001" required />
+
+            <label for="noteInput">Payment Note</label>
+            <input id="noteInput" type="text" value="Website Checkout Order" />
+
+            <button type="submit" class="btn">Create UPI Order &amp; Open Checkout</button>
+            <div id="orderCreateMsg" class="msg"></div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Recent Orders &amp; Status</h2>
+        <p class="muted">Click "Open Checkout" to view the hosted payment page or copy the checkout link for a customer.</p>
+        <div style="overflow-x: auto; margin-top: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Merchant Ref</th>
+                <th>Amount</th>
+                <th>Net Payout</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody">
+              <tr><td colspan="6" class="muted">No orders created yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="checkoutView" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <h2>UPI Intent &amp; Scanner Checkout</h2>
+          <p class="muted">Scan the QR code with any UPI scanner or launch a UPI app on mobile.</p>
+
+          <label for="loadOrderSelect">Select Order</label>
+          <select id="loadOrderSelect"></select>
+
+          <div id="checkoutDetails" style="margin-top: 12px;">
+            <p class="muted">Create an order in the Merchant Portal first to inspect its UPI intent and QR code.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Sandbox Payment Verification</h2>
+          <p class="muted">
+            In production, real bank/aggregator webhooks hit <code>POST /v1/webhooks/provider</code> with an HMAC-SHA256 signature.
+            Use the buttons below to simulate a signed provider webhook for the selected order.
+          </p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
+            <button type="button" class="btn btn-success" id="simSuccessBtn">Simulate Payment Success</button>
+            <button type="button" class="btn btn-danger" id="simFailBtn">Simulate Payment Failed</button>
+            <button type="button" class="btn btn-secondary" id="refreshStatusBtn">Check Status API</button>
+          </div>
+          <div id="simMsg" class="msg"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const API_KEY = "sk_test_demo_123456";
+    let currentOrders = [];
+    let activeOrderId = null;
+
+    const tabDashBtn = document.getElementById("tabDashBtn");
+    const tabCheckoutBtn = document.getElementById("tabCheckoutBtn");
+    const portalView = document.getElementById("portalView");
+    const checkoutView = document.getElementById("checkoutView");
+
+    function switchTab(tab) {
+      const isDash = tab === "dash";
+      tabDashBtn.classList.toggle("active", isDash);
+      tabCheckoutBtn.classList.toggle("active", !isDash);
+      portalView.classList.toggle("hidden", !isDash);
+      checkoutView.classList.toggle("hidden", isDash);
+
+      if (isDash) {
+        if (window.location.search || window.location.hash) {
+          history.replaceState(null, "", window.location.pathname);
+        }
+      } else {
+        renderCheckout();
+      }
+    }
+
+    tabDashBtn.addEventListener("click", () => switchTab("dash"));
+    tabCheckoutBtn.addEventListener("click", () => switchTab("checkout"));
+
+    function fmtRupees(paise) {
+      return "₹" + ((Number(paise) || 0) / 100).toFixed(2);
+    }
+
+    function showMsg(el, text, isError = false) {
+      el.textContent = text;
+      el.className = "msg show " + (isError ? "err" : "ok");
+    }
+
+    async function loadSummary() {
+      const res = await fetch("/v1/merchant/summary", {
+        headers: { Authorization: "Bearer " + API_KEY }
+      });
+      if (!res.ok) {
+        console.error("Failed to load merchant summary:", res.status);
+        return;
+      }
+      const data = await res.json();
+
+      document.getElementById("pendingBal").textContent = fmtRupees(
+        data.merchant.pendingBalancePaise
+      );
+      document.getElementById("merchantTitle").textContent =
+        data.merchant.businessName + (data.merchant.websiteUrl ? " (" + data.merchant.websiteUrl + ")" : "");
+      document.getElementById("mdrDisplay").textContent = data.merchant.mdrPercent + "%";
+
+      document.getElementById("bizNameInput").value = data.merchant.businessName || "";
+      document.getElementById("siteUrlInput").value = data.merchant.websiteUrl || "";
+      document.getElementById("webhookUrlInput").value = data.merchant.webhookUrl || "";
+
+      currentOrders = data.orders || [];
+
+      const params = new URLSearchParams(window.location.search);
+      const queryOrderId = params.get("orderId");
+
+      if (queryOrderId && currentOrders.some((o) => o.id === queryOrderId)) {
+        activeOrderId = queryOrderId;
+      } else if (!activeOrderId && currentOrders.length > 0) {
+        activeOrderId = currentOrders[0].id;
+      }
+
+      renderOrdersTable();
+      renderOrderSelector();
+
+      if (window.location.hash === "#checkout" && activeOrderId) {
+        switchTab("checkout");
+      } else if (!checkoutView.classList.contains("hidden")) {
+        renderCheckout();
+      }
+    }
+
+    function renderOrdersTable() {
+      const tbody = document.getElementById("ordersTableBody");
+      if (!currentOrders.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">No orders created yet.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = currentOrders
+        .map(
+          (o) => `
+          <tr>
+            <td><code>${o.id}</code></td>
+            <td>${o.merchantOrderId}</td>
+            <td>${fmtRupees(o.amountPaise)}</td>
+            <td>${fmtRupees(o.netMerchantAmountPaise)}</td>
+            <td><span class="badge b-${o.status}">${o.status}</span></td>
+            <td>
+              <button type="button" class="btn btn-secondary" style="margin-top:0;padding:5px 10px;font-size:0.8rem;" onclick="openOrderCheckout('${o.id}')">
+                Open Checkout
+              </button>
+            </td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+
+    function renderOrderSelector() {
+      const sel = document.getElementById("loadOrderSelect");
+      if (!currentOrders.length) {
+        sel.innerHTML = '<option value="">No orders available</option>';
+        return;
+      }
+      sel.innerHTML = currentOrders
+        .map(
+          (o) =>
+            `<option value="${o.id}" ${o.id === activeOrderId ? "selected" : ""}>${o.id} (${o.merchantOrderId} — ${fmtRupees(o.amountPaise)} — ${o.status})</option>`
+        )
+        .join("");
+    }
+
+    window.openOrderCheckout = function (orderId) {
+      activeOrderId = orderId;
+      switchTab("checkout");
+    };
+
+    document.getElementById("loadOrderSelect").addEventListener("change", (e) => {
+      activeOrderId = e.target.value;
+      renderCheckout();
+    });
+
+    function renderCheckout() {
+      const container = document.getElementById("checkoutDetails");
+      const order = currentOrders.find((o) => o.id === activeOrderId);
+      if (!order) {
+        container.innerHTML =
+          '<p class="muted">Create an order in the Merchant Portal first to inspect its UPI intent and QR code.</p>';
+        return;
+      }
+
+      const apps = order.upi.appIntents || {};
+      container.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <strong>${order.businessName}</strong> · Order <code>${order.id}</code>
+          </div>
+          <span class="badge b-${order.status}">${order.status}</span>
+        </div>
+        <div style="font-size:1.35rem;font-weight:700;margin-top:6px;">${fmtRupees(order.amountPaise)}</div>
+        <div class="muted">Payee VPA: <code>${order.upi.payeeVpa}</code> ${order.utr ? "· UTR: <code>" + order.utr + "</code>" : ""}</div>
+
+        <div class="qr-box">
+          <img src="${order.upi.qrImageDataUrl}" alt="UPI Scanner QR Code" />
+          <div class="muted">Scan QR code with any UPI scanner app</div>
+        </div>
+
+        <div style="margin-top:10px;">
+          <div class="muted">UPI Intent Links (Mobile):</div>
+          <div class="app-links">
+            <a class="app-link" href="${order.upi.intentUri}">Universal UPI App</a>
+            <a class="app-link" href="${apps.gpay || order.upi.intentUri}">Google Pay</a>
+            <a class="app-link" href="${apps.phonepe || order.upi.intentUri}">PhonePe</a>
+            <a class="app-link" href="${apps.paytm || order.upi.intentUri}">Paytm</a>
+            <a class="app-link" href="${apps.bhim || order.upi.intentUri}">BHIM</a>
+          </div>
+        </div>
+
+        <div style="margin-top:10px;" class="muted">
+          Hosted Checkout Link: <code>${order.checkoutUrl}</code>
+        </div>
+        <div style="margin-top:6px;" class="muted">
+          UPI Intent URI: <code>${order.upi.intentUri}</code>
+        </div>
+      `;
+    }
+
+    document.getElementById("settingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("settingsMsg");
+      const res = await fetch("/v1/merchant/settings", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + API_KEY
+        },
+        body: JSON.stringify({
+          businessName: document.getElementById("bizNameInput").value,
+          websiteUrl: document.getElementById("siteUrlInput").value,
+          webhookUrl: document.getElementById("webhookUrlInput").value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showMsg(msgEl, data.error || "Failed to save settings", true);
+        return;
+      }
+      showMsg(msgEl, "Website & webhook settings saved.");
+      await loadSummary();
+    });
+
+    document.getElementById("createOrderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("orderCreateMsg");
+      const submitBtn = e.target.querySelector("button[type='submit']");
+
+      const rupees = Number(document.getElementById("amountRupeesInput").value);
+      if (!Number.isFinite(rupees) || rupees < 1) {
+        showMsg(msgEl, "Enter a valid amount of at least ₹1.00.", true);
+        return;
+      }
+
+      const amountPaise = Math.round(rupees * 100);
+      const merchantOrderId = document.getElementById("merchantOrderIdInput").value.trim();
+      const customerNote = document.getElementById("noteInput").value.trim();
+
+      if (!merchantOrderId) {
+        showMsg(msgEl, "Merchant Order ID is required.", true);
+        return;
+      }
+
+      submitBtn.disabled = true;
+      showMsg(msgEl, "Creating order...", false);
+
+      try {
+        const res = await fetch("/v1/orders", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + API_KEY,
+            "Idempotency-Key": "ui-" + Date.now() + "-" + merchantOrderId
+          },
+          body: JSON.stringify({ amountPaise, merchantOrderId, customerNote })
+        });
+
+        const rawText = await res.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          throw new Error(`Unexpected response (HTTP ${res.status}): ${rawText.slice(0, 120)}`);
+        }
+
+        if (!res.ok) {
+          showMsg(msgEl, data.error || `Could not create order (HTTP ${res.status})`, true);
+          return;
+        }
+
+        if (!data.order || !data.order.id) {
+          showMsg(msgEl, "Order response was missing order details.", true);
+          return;
+        }
+
+        activeOrderId = data.order.id;
+        showMsg(msgEl, "Created order " + data.order.id + ". Opening UPI checkout...");
+        await loadSummary();
+        switchTab("checkout");
+      } catch (err) {
+        showMsg(msgEl, "Error: " + (err.message || "Network request failed"), true);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    async function simulateWebhook(outcome) {
+      const msgEl = document.getElementById("simMsg");
+      if (!activeOrderId) {
+        showMsg(msgEl, "Select an order first.", true);
+        return;
+      }
+      const res = await fetch("/v1/s
