@@ -60,7 +60,7 @@ function authenticateMerchant(req, res, next) {
   if (!merchant) {
     return res.status(401).json({
       error:
-        "Invalid or missing merchant API key (use Bearer sk_test_demo_123456)",
+        "Invalid or missing merchant API key (use Authorization: Bearer sk_test_demo_123456)",
     });
   }
 
@@ -295,6 +295,7 @@ app.post(
   }
 );
 
+app.set("trust proxy", true);
 app.use(express.json({ limit: "512kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -346,7 +347,7 @@ app.put("/v1/merchant/settings", authenticateMerchant, (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// 3. Create UPI Payment Order (UPI Intent + Scanner QR)
+// 3. Create UPI Payment Order (UPI Intent + Scanner QR + Hosted Checkout URL)
 // ---------------------------------------------------------------------------
 app.post("/v1/orders", authenticateMerchant, async (req, res) => {
   try {
@@ -482,21 +483,35 @@ app.post("/v1/orders", authenticateMerchant, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. Get Single Order Details & Status (for Checkout & Status Polling)
+// 4. Hosted Checkout Public Details + Authenticated Merchant Status Endpoint
 // ---------------------------------------------------------------------------
-app.get("/v1/orders/:orderId", (req, res) => {
+app.get("/v1/orders/:orderId/checkout", (req, res) => {
   const order = orders.get(req.params.orderId);
   if (!order) {
     return res.status(404).json({ error: "Order not found" });
   }
-  return res.json({ order });
+
+  return res.json({
+    order: {
+      id: order.id,
+      businessName: order.businessName,
+      websiteUrl: order.websiteUrl,
+      merchantOrderId: order.merchantOrderId,
+      amountPaise: order.amountPaise,
+      currency: order.currency,
+      status: order.status,
+      utr: order.utr,
+      upi: order.upi,
+    },
+  });
 });
 
-app.get("/v1/orders/:orderId/status", (req, res) => {
+app.get("/v1/orders/:orderId/status", authenticateMerchant, (req, res) => {
   const order = orders.get(req.params.orderId);
-  if (!order) {
+  if (!order || order.merchantId !== req.merchant.id) {
     return res.status(404).json({ error: "Order not found" });
   }
+
   return res.json({
     orderId: order.id,
     merchantOrderId: order.merchantOrderId,
@@ -566,4 +581,4 @@ app.post("/v1/sandbox/simulate-webhook", async (req, res) => {
 app.listen(PORT, () => {
   console.log(`NovaPay Ready-Made Gateway running at http://localhost:${PORT}`);
 });
-                    
+    
