@@ -308,16 +308,32 @@
     const loginCard = document.getElementById("loginCard");
     const adminDashboard = document.getElementById("adminDashboard");
 
-    function showErr(msg) {
-      okBox.style.display = "none";
-      errBox.textContent = msg;
-      errBox.style.display = "block";
+    function showLoginPage(message = "") {
+      adminDashboard.classList.add("hidden");
+      loginCard.classList.remove("hidden");
+      if (message) {
+        okBox.style.display = "none";
+        errBox.textContent = message;
+        errBox.style.display = "block";
+      }
+    }
+
+    function showDashboard() {
+      errBox.style.display = "none";
+      loginCard.classList.add("hidden");
+      adminDashboard.classList.remove("hidden");
     }
 
     function showOk(msg) {
       errBox.style.display = "none";
       okBox.textContent = msg;
       okBox.style.display = "block";
+    }
+
+    function showErr(msg) {
+      okBox.style.display = "none";
+      errBox.textContent = msg;
+      errBox.style.display = "block";
     }
 
     function clearAlerts() {
@@ -343,10 +359,10 @@
       try {
         data = JSON.parse(text);
       } catch {
-        throw new Error(`Unexpected response (HTTP ${res.status}): ${text.slice(0, 120)}`);
+        throw new Error(`HTTP ${res.status} (non-JSON): ${text.slice(0, 140)}`);
       }
       if (!res.ok || (data.code && data.code !== 200)) {
-        throw new Error(data.message || `Request failed (HTTP ${res.status})`);
+        throw new Error(data.message || `HTTP ${res.status} request failed`);
       }
       return data;
     }
@@ -355,7 +371,6 @@
       const res = await adminFetch("/api/admin/overview");
       const { merchants, settlementAccounts, providers, recentTransactions } = res.data;
 
-      // Render merchants
       const merchantsList = document.getElementById("merchantsList");
       merchantsList.innerHTML = merchants
         .map(
@@ -396,7 +411,6 @@
         )
         .join("");
 
-      // Populate bank accounts
       const col = settlementAccounts.collectionBank || {};
       const pay = settlementAccounts.payoutBank || {};
       document.getElementById("colUpi").value = col.upiId || "";
@@ -408,5 +422,202 @@
       document.getElementById("payHolder").value = pay.holderName || "";
       document.getElementById("payBank").value = pay.bankName || "";
       document.getElementById("payAcc").value = pay.accountNumber || "";
-      document.get
-              
+      document.getElementById("payIfsc").value = pay.ifsc || "";
+
+      const providersList = document.getElementById("providersList");
+      providersList.innerHTML = providers
+        .map(
+          (p) => `
+          <div class="item-box">
+            <div class="row-between">
+              <strong>${p.name} (${p.type})</strong>
+              <span class="badge ${p.enabled ? "" : "off"}">${p.enabled ? "ENABLED" : "DISABLED"} • Priority ${p.priority}</span>
+            </div>
+            <div class="sub" style="margin-bottom: 8px;">Endpoint: ${p.endpointUrl || "Built-in / Local"} • Auto-Route: ${p.autoRoute !== false ? "ON" : "OFF"}</div>
+            <div class="grid2">
+              <button type="button" class="secondary" onclick="toggleProvider('${p.id}', ${!p.enabled})">
+                ${p.enabled ? "Disable Provider" : "Enable Provider"}
+              </button>
+              <button type="button" class="secondary" onclick="toggleAutoRoute('${p.id}', ${p.autoRoute === false})">
+                ${p.autoRoute !== false ? "Turn Auto-Route OFF" : "Turn Auto-Route ON"}
+              </button>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      const adminTxList = document.getElementById("adminTxList");
+      if (!recentTransactions || !recentTransactions.length) {
+        adminTxList.innerHTML = `<div class="sub">No transactions recorded yet.</div>`;
+      } else {
+        adminTxList.innerHTML = recentTransactions
+          .map(
+            (t) => `
+            <div class="item-box" style="margin-bottom: 8px;">
+              <div class="row-between" style="margin-bottom: 2px;">
+                <strong>${t.type} • ₹${t.amount} (${t.merchant_id})</strong>
+                <span>${t.status}</span>
+              </div>
+              <div class="sub" style="margin: 0;">ID: ${t.id} | Ref: ${t.reference_id || "—"} | Fee: ₹${t.fee}</div>
+            </div>`
+          )
+          .join("");
+      }
+    }
+
+    window.saveMerchantRates = async function (merchantId) {
+      clearAlerts();
+      try {
+        await adminFetch(`/api/admin/merchants/${encodeURIComponent(merchantId)}/rates`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            payinRatePct: Number(document.getElementById(`in_${merchantId}`).value),
+            payoutRatePct: Number(document.getElementById(`out_${merchantId}`).value),
+            payoutFlatFee: Number(document.getElementById(`flat_${merchantId}`).value),
+            creditBalance: Number(document.getElementById(`cred_${merchantId}`).value || 0),
+            status: document.getElementById(`st_${merchantId}`).value,
+          }),
+        });
+        await loadAdminOverview();
+        showOk(`Updated rates & settings for ${merchantId}.`);
+      } catch (err) {
+        showErr(err.message);
+      }
+    };
+
+    window.toggleProvider = async function (providerId, enabled) {
+      clearAlerts();
+      try {
+        await adminFetch(`/api/admin/providers/${encodeURIComponent(providerId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ enabled }),
+        });
+        await loadAdminOverview();
+        showOk("Provider status updated.");
+      } catch (err) {
+        showErr(err.message);
+      }
+    };
+
+    window.toggleAutoRoute = async function (providerId, autoRoute) {
+      clearAlerts();
+      try {
+        await adminFetch(`/api/admin/providers/${encodeURIComponent(providerId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ autoRoute }),
+        });
+        await loadAdminOverview();
+        showOk("Provider auto-routing updated.");
+      } catch (err) {
+        showErr(err.message);
+      }
+    };
+
+    document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlerts();
+
+      const btn = e.target.querySelector("button[type='submit']");
+      btn.disabled = true;
+      btn.textContent = "Logging in...";
+
+      try {
+        const res = await adminFetch("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            role: "admin",
+            email: document.getElementById("adminEmail").value.trim(),
+            password: document.getElementById("adminPassword").value,
+          }),
+        });
+
+        if (!res.data || !res.data.token) {
+          throw new Error("Login response did not include a token");
+        }
+
+        localStorage.setItem(ADMIN_TOKEN_KEY, res.data.token);
+        showDashboard();
+        await loadAdminOverview();
+        showOk("Logged in to Admin Control Panel.");
+      } catch (err) {
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+        showLoginPage(err.message || "Unable to log in");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login to Admin Panel";
+      }
+    });
+
+    document.getElementById("adminLogoutBtn").addEventListener("click", () => {
+      localStorage.removeItem(ADMIN_TOKEN_KEY);
+      showLoginPage();
+      showOk("Admin logged out.");
+    });
+
+    document.getElementById("refreshAllBtn").addEventListener("click", async () => {
+      clearAlerts();
+      try {
+        await loadAdminOverview();
+        showOk("Admin overview refreshed.");
+      } catch (err) {
+        showErr(err.message);
+      }
+    });
+
+    document.getElementById("bankForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlerts();
+      try {
+        await adminFetch("/api/admin/settlement-accounts", {
+          method: "PUT",
+          body: JSON.stringify({
+            collectionBank: {
+              upiId: document.getElementById("colUpi").value.trim(),
+              holderName: document.getElementById("colHolder").value.trim(),
+              bankName: document.getElementById("colBank").value.trim(),
+              accountNumber: document.getElementById("colAcc").value.trim(),
+              ifsc: document.getElementById("colIfsc").value.trim().toUpperCase(),
+            },
+            payoutBank: {
+              holderName: document.getElementById("payHolder").value.trim(),
+              bankName: document.getElementById("payBank").value.trim(),
+              accountNumber: document.getElementById("payAcc").value.trim(),
+              ifsc: document.getElementById("payIfsc").value.trim().toUpperCase(),
+            },
+          }),
+        });
+        showOk("Collection & payout bank accounts saved.");
+      } catch (err) {
+        showErr(err.message);
+      }
+    });
+
+    document.getElementById("addProviderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlerts();
+      try {
+        await adminFetch("/api/admin/providers", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("prvName").value.trim(),
+            type: document.getElementById("prvType").value,
+            endpointUrl: document.getElementById("prvUrl").value.trim(),
+            priority: Number(document.getElementById("prvPriority").value || 1),
+            enabled: true,
+            autoRoute: true,
+          }),
+        });
+        document.getElementById("prvName").value = "";
+        document.getElementById("prvUrl").value = "";
+        await loadAdminOverview();
+        showOk("External payment provider linked.");
+      } catch (err) {
+        showErr(err.message);
+      }
+    });
+
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    showLoginPage();
+  </script>
+</body>
+</html>
