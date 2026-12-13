@@ -6,18 +6,16 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve your existing frontend from /public
-app.use(express.static(path.join(__dirname, "public")));
+const publicDir = path.join(__dirname, "public");
+app.use(express.static(publicDir));
 
-// Configure your gateway settings (use environment variables in production)
 const CONFIG = {
   upiId: process.env.UPI_ID || "yourname@upi",
   payeeName: process.env.PAYEE_NAME || "NovaPay",
   webhookSecret: process.env.WEBHOOK_SECRET || "change_this_webhook_secret",
-  ttlSeconds: 420, // 7 minutes
+  ttlSeconds: 420,
 };
 
-// In-memory order store (use a database like SQLite/Postgres in production)
 const orders = new Map();
 
 function signPayload(payload, secret) {
@@ -63,20 +61,18 @@ async function sendWebhook(order) {
       body: JSON.stringify(body),
     });
   } catch (_) {
-    // Ignore network errors in minimal starter
+    // Ignore network errors in starter
   }
 }
 
-// Health check
 app.get("/health", (req, res) => {
-  res.json({ ok: true, service: "novapay-upi-gateway" });
+  res.status(200).json({ ok: true, service: "novapay-upi-gateway" });
 });
 
-// 1. H2H Create Order -> Returns UPI Deeplink directly
 app.post("/api/h2h/create-order", (req, res) => {
   const { amount, merchant_order_id, note, notify_url, upi_id } = req.body || {};
-
   const numericAmount = Number(amount);
+
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     return res.status(400).json({
       code: 400,
@@ -113,7 +109,6 @@ app.post("/api/h2h/create-order", (req, res) => {
 
   orders.set(orderId, order);
 
-  // Auto-expire order after TTL
   setTimeout(() => {
     const current = orders.get(orderId);
     if (current && current.status === "PENDING") {
@@ -137,7 +132,6 @@ app.post("/api/h2h/create-order", (req, res) => {
   });
 });
 
-// 2. Check Order Status
 app.get("/api/h2h/status/:orderId", (req, res) => {
   const order = orders.get(req.params.orderId);
   if (!order) {
@@ -163,7 +157,6 @@ app.get("/api/h2h/status/:orderId", (req, res) => {
   });
 });
 
-// 3. Confirm Payment / Submit UTR
 app.post("/api/h2h/confirm", async (req, res) => {
   const { order_id, utr } = req.body || {};
   const order = orders.get(order_id);
@@ -196,12 +189,15 @@ app.post("/api/h2h/confirm", async (req, res) => {
   });
 });
 
-// Fallback to frontend index.html for browser routes
-app.use("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+app.use((req, res) => {
+  res.sendFile(path.join(publicDir, "index.html"), (err) => {
+    if (err && !res.headersSent) {
+      res.status(404).json({ error: "Not found" });
+    }
+  });
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log(`NovaPay server running on port ${PORT}`);
 });
