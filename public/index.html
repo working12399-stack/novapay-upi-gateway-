@@ -6,178 +6,415 @@
   <title>NovaPay UPI Gateway — Merchant Portal &amp; UPI Intent Checkout</title>
   <style>
     :root {
-      --bg: #f6f8fb;
+      --bg: #eef2f8;
       --card: #ffffff;
       --text: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
-      --primary: #1d4ed8;
-      --primary-hover: #1e40af;
-      --success-bg: #dcfce7;
-      --success-text: #166534;
-      --warn-bg: #fef9c3;
-      --warn-text: #854d0e;
-      --err-bg: #fee2e2;
-      --err-text: #991b1b;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --green: #15803d;
+      --green-soft: #dcfce7;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --red: #b91c1c;
+      --red-soft: #fee2e2;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: linear-gradient(180deg, #e8eef7 0%, #f8fafc 100%);
       color: var(--text);
       line-height: 1.5;
-      padding: 20px;
+      padding: 16px;
+      min-height: 100vh;
     }
-    .container { max-width: 1100px; margin: 0 auto; }
-    header {
+    .container { max-width: 1080px; margin: 0 auto; }
+
+    /* Top Portal Bar */
+    .portal-bar {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 20px;
+      border-radius: 14px;
+      padding: 14px 18px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
     }
-    header h1 { font-size: 1.25rem; }
-    header p { font-size: 0.875rem; color: var(--muted); }
-    .tabs { display: flex; gap: 8px; }
+    .portal-bar h1 { font-size: 1.15rem; font-weight: 800; }
+    .portal-bar p { font-size: 0.82rem; color: var(--muted); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-btn {
       border: 1px solid var(--border);
       background: #fff;
       color: var(--text);
       padding: 8px 14px;
-      border-radius: 8px;
+      border-radius: 9px;
       cursor: pointer;
-      font-weight: 600;
-      font-size: 0.9rem;
+      font-weight: 700;
+      font-size: 0.86rem;
     }
     .tab-btn.active {
-      background: var(--primary);
+      background: var(--blue);
       color: #fff;
-      border-color: var(--primary);
+      border-color: var(--blue);
     }
+
+    /* Portal Cards & Forms */
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
       gap: 16px;
       margin-bottom: 16px;
     }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 18px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
     }
-    .card h2 { font-size: 1rem; margin-bottom: 10px; }
-    .stat-val { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
-    .muted { color: var(--muted); font-size: 0.85rem; }
-    label { display: block; font-size: 0.85rem; font-weight: 600; margin-top: 10px; margin-bottom: 4px; }
+    .card h2 { font-size: 1rem; margin-bottom: 8px; }
+    .stat-val { font-size: 1.55rem; font-weight: 800; margin-top: 4px; color: var(--blue-dark); }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    label { display: block; font-size: 0.84rem; font-weight: 700; margin-top: 10px; margin-bottom: 4px; }
     input, select {
       width: 100%;
-      padding: 9px 11px;
+      padding: 10px 12px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 9px;
       font-size: 0.92rem;
+      background: #fff;
+    }
+    input:focus, select:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.25);
+      border-color: var(--blue);
     }
     button.btn {
       margin-top: 12px;
-      background: var(--primary);
+      background: var(--blue);
       color: #fff;
       border: none;
       padding: 10px 16px;
-      border-radius: 8px;
-      font-weight: 600;
+      border-radius: 9px;
+      font-weight: 700;
       cursor: pointer;
       font-size: 0.9rem;
     }
-    button.btn:hover { background: var(--primary-hover); }
-    button.btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    button.btn:hover { background: var(--blue-dark); }
+    button.btn:disabled { opacity: 0.6; cursor: not-allowed; }
     button.btn-secondary {
       background: #f1f5f9;
       color: var(--text);
       border: 1px solid var(--border);
     }
     button.btn-secondary:hover { background: #e2e8f0; }
-    button.btn-success { background: #15803d; }
-    button.btn-danger { background: #b91c1c; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    button.btn-success { background: var(--green); }
+    button.btn-danger { background: var(--red); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
+
     .badge {
       display: inline-block;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 700;
+      font-size: 0.75rem;
+      font-weight: 800;
     }
-    .b-PAID { background: var(--success-bg); color: var(--success-text); }
-    .b-PENDING { background: var(--warn-bg); color: var(--warn-text); }
-    .b-FAILED { background: var(--err-bg); color: var(--err-text); }
-    .qr-box {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      padding: 14px;
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      margin-top: 12px;
-      background: #fafcff;
-    }
-    .qr-box img { width: 200px; height: 200px; }
-    .app-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .app-link {
-      text-decoration: none;
-      padding: 8px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--text);
-      background: #fff;
-    }
+    .b-PAID { background: var(--green-soft); color: var(--green); }
+    .b-PENDING { background: var(--amber-soft); color: var(--amber); }
+    .b-FAILED { background: var(--red-soft); color: var(--red); }
+
     .msg {
       margin-top: 10px;
       padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.85rem;
+      border-radius: 9px;
+      font-size: 0.84rem;
       display: none;
     }
     .msg.show { display: block; }
-    .msg.ok { background: var(--success-bg); color: var(--success-text); }
-    .msg.err { background: var(--err-bg); color: var(--err-text); }
+    .msg.ok { background: var(--green-soft); color: var(--green); }
+    .msg.err { background: var(--red-soft); color: var(--red); }
     code {
       background: #f1f5f9;
       padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 0.82rem;
+      border-radius: 5px;
+      font-size: 0.8rem;
       word-break: break-all;
     }
     .hidden { display: none; }
+
+    /* Mobile-First Checkout Sheet */
+    .checkout-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .checkout-layout { grid-template-columns: 1fr; }
+    }
+    .phone-frame {
+      background: #fff;
+      border: 1px solid #dbe4f0;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.09);
+    }
+    .trust-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 14px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .trust-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--green-soft);
+      color: var(--green);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .trust-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #334155;
+    }
+    .timer-pill {
+      color: var(--amber);
+      background: var(--amber-soft);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .checkout-banner {
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #fff;
+      padding: 13px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+    }
+    .checkout-banner-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.98rem;
+    }
+    .sec-chip {
+      font-size: 0.72rem;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .pay-timer {
+      font-size: 0.95rem;
+      font-variant-numeric: tabular-nums;
+      background: rgba(15, 23, 42, 0.22);
+      padding: 3px 9px;
+      border-radius: 8px;
+    }
+    .sheet-body {
+      padding: 16px;
+      background: #f8faff;
+    }
+    .amount-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 16px 14px;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.05);
+    }
+    .amount-label { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    .amount-big {
+      font-size: 2rem;
+      font-weight: 900;
+      color: #1e3a8a;
+      margin: 2px 0 4px;
+      letter-spacing: -0.02em;
+    }
+    .qr-wrap {
+      margin: 12px auto 10px;
+      width: 196px;
+      height: 196px;
+      padding: 8px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-wrap img { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
+    .qr-warning {
+      color: var(--red);
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      margin: 8px auto 10px;
+      max-width: 320px;
+    }
+    .save-qr-btn {
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 8px 16px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .section-head {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: #1e293b;
+      margin: 16px 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .upi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .upi-app-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-decoration: none;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 11px;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.84rem;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .upi-app-btn:hover {
+      border-color: var(--blue);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
+      transform: translateY(-1px);
+    }
+    .upi-app-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .upi-app-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 900;
+      flex-shrink: 0;
+      color: #fff;
+    }
+    .ic-paytm { background: #002970; color: #00baf2; }
+    .ic-gpay { background: #f1f5f9; color: #1d4ed8; border: 1px solid #cbd5e1; }
+    .ic-phonepe { background: #5f259f; color: #fff; }
+    .ic-bhim { background: #0f766e; color: #fff; }
+    .ic-all { background: #2563eb; color: #fff; }
+    .ic-amazon { background: #111827; color: #f59e0b; }
+    .ic-cred { background: #090d16; color: #fff; }
+    .ic-mobikwik { background: #1d4ed8; color: #fff; }
+    .chev { color: #94a3b8; font-weight: 800; }
+
+    .copy-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+    }
+    .copy-label { font-size: 0.72rem; color: var(--muted); font-weight: 700; }
+    .copy-val { font-size: 0.88rem; font-weight: 800; color: var(--text); word-break: break-all; }
+    .copy-btn {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .copy-btn:hover { background: var(--blue-dark); }
+
+    .utr-box {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .utr-submit-btn {
+      width: 100%;
+      margin-top: 10px;
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .utr-submit-btn:hover { filter: brightness(1.05); }
+    .sheet-footer {
+      text-align: center;
+      padding: 12px 14px 16px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .sheet-footer a { color: var(--blue); font-weight: 700; text-decoration: none; }
   </style>
 </head>
 <body>
   <div class="container">
-    <header>
+    <div class="portal-bar">
       <div>
         <h1>NovaPay Ready-Made UPI Gateway</h1>
-        <p>Merchant balance, website/webhook setup, and hosted UPI Intent + QR checkout</p>
+        <p>Merchant dashboard, hosted checkout links, UPI Intent apps, QR scanner &amp; UTR verification</p>
       </div>
       <div class="tabs">
         <button type="button" class="tab-btn active" id="tabDashBtn">Merchant Portal</button>
         <button type="button" class="tab-btn" id="tabCheckoutBtn">UPI Checkout &amp; QR</button>
       </div>
-    </header>
+    </div>
 
     <section id="portalView">
       <div class="grid">
         <div class="card">
           <div class="muted">Pending Balance (Net after MDR)</div>
           <div class="stat-val" id="pendingBal">₹0.00</div>
-          <div class="muted" style="margin-top: 6px;">Updates automatically on verified webhook</div>
+          <div class="muted" style="margin-top: 6px;">Updates automatically on verified payment webhook</div>
         </div>
         <div class="card">
           <div class="muted">Active Merchant &amp; API Key</div>
@@ -208,10 +445,10 @@
 
         <div class="card">
           <h2>2. Create UPI Payment Order</h2>
-          <p class="muted">Generates a hosted checkout link, UPI Intent URI, and scannable QR code.</p>
+          <p class="muted">Generates a hosted checkout link, UPI Intent app links, and scannable QR code.</p>
           <form id="createOrderForm">
             <label for="amountRupeesInput">Amount (INR ₹)</label>
-            <input id="amountRupeesInput" type="number" step="0.01" min="1" value="199.00" required />
+            <input id="amountRupeesInput" type="number" step="0.01" min="1" value="300.00" required />
 
             <label for="merchantOrderIdInput">Merchant Order ID</label>
             <input id="merchantOrderIdInput" type="text" value="ORD-1001" required />
@@ -227,7 +464,7 @@
 
       <div class="card">
         <h2>3. Recent Orders &amp; Status</h2>
-        <p class="muted">Click "Open Checkout" to view the hosted payment page or copy the checkout link for a customer.</p>
+        <p class="muted">Click "Open Checkout" to open the hosted payment page or copy the customer checkout link.</p>
         <div style="overflow-x: auto; margin-top: 10px;">
           <table>
             <thead>
@@ -249,16 +486,17 @@
     </section>
 
     <section id="checkoutView" class="hidden">
-      <div class="grid">
-        <div class="card">
-          <h2>UPI Intent &amp; Scanner Checkout</h2>
-          <p class="muted">Scan the QR code with any UPI scanner or launch a UPI app on mobile.</p>
+      <div class="checkout-layout">
+        <div>
+          <label for="loadOrderSelect" style="margin-top:0;">Select Order</label>
+          <select id="loadOrderSelect" style="margin-bottom:12px;"></select>
 
-          <label for="loadOrderSelect">Select Order</label>
-          <select id="loadOrderSelect"></select>
-
-          <div id="checkoutDetails" style="margin-top: 12px;">
-            <p class="muted">Create an order in the Merchant Portal first to inspect its UPI intent and QR code.</p>
+          <div id="checkoutDetails">
+            <div class="phone-frame">
+              <div class="sheet-body">
+                <p class="muted">Create an order in the Merchant Portal first to inspect its UPI intent, QR code, and UTR checkout.</p>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -266,7 +504,7 @@
           <h2>Sandbox Payment Verification</h2>
           <p class="muted">
             In production, real bank/aggregator webhooks hit <code>POST /v1/webhooks/provider</code> with an HMAC-SHA256 signature.
-            Use the buttons below to simulate a signed provider webhook for the selected order.
+            Use the controls below to simulate a signed provider webhook or refresh order status.
           </p>
           <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
             <button type="button" class="btn btn-success" id="simSuccessBtn">Simulate Payment Success</button>
@@ -283,6 +521,23 @@
     const API_KEY = "sk_test_demo_123456";
     let currentOrders = [];
     let activeOrderId = null;
+    let sessionSecondsLeft = 9 * 60 + 38;
+    let paySecondsLeft = 4 * 60 + 38;
+
+    setInterval(() => {
+      if (sessionSecondsLeft > 0) sessionSecondsLeft -= 1;
+      if (paySecondsLeft > 0) paySecondsLeft -= 1;
+      const sEl = document.getElementById("sessionTimer");
+      const pEl = document.getElementById("payTimer");
+      if (sEl) sEl.textContent = fmtClock(sessionSecondsLeft);
+      if (pEl) pEl.textContent = fmtClock(paySecondsLeft);
+    }, 1000);
+
+    function fmtClock(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
 
     const tabDashBtn = document.getElementById("tabDashBtn");
     const tabCheckoutBtn = document.getElementById("tabCheckoutBtn");
@@ -310,6 +565,10 @@
 
     function fmtRupees(paise) {
       return "₹" + ((Number(paise) || 0) / 100).toFixed(2);
+    }
+
+    function fmtPlainAmount(paise) {
+      return ((Number(paise) || 0) / 100).toFixed(2);
     }
 
     function showMsg(el, text, isError = false) {
@@ -410,47 +669,185 @@
       renderCheckout();
     });
 
+    window.copyTextValue = async function (val, btnEl) {
+      try {
+        await navigator.clipboard.writeText(val);
+      } catch {
+        const temp = document.createElement("textarea");
+        temp.value = val;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+      }
+      if (btnEl) {
+        const old = btnEl.textContent;
+        btnEl.textContent = "Copied";
+        setTimeout(() => { btnEl.textContent = old; }, 1400);
+      }
+    };
+
+    window.saveQrImage = function (dataUrl, orderId) {
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `${orderId || "novapay"}-qr.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    };
+
+    window.submitOrderUtr = async function (e, orderId) {
+      e.preventDefault();
+      const inputEl = document.getElementById("utrInput");
+      const msgEl = document.getElementById("utrMsg");
+      const utr = (inputEl?.value || "").trim();
+
+      const res = await fetch(`/v1/orders/${encodeURIComponent(orderId)}/submit-utr`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ utr })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showMsg(msgEl, data.error || "Could not submit UTR", true);
+        return;
+      }
+      showMsg(msgEl, `UTR ${data.utr} recorded for order ${data.orderId}. Status: ${data.status}.`);
+      await loadSummary();
+    };
+
     function renderCheckout() {
       const container = document.getElementById("checkoutDetails");
       const order = currentOrders.find((o) => o.id === activeOrderId);
       if (!order) {
-        container.innerHTML =
-          '<p class="muted">Create an order in the Merchant Portal first to inspect its UPI intent and QR code.</p>';
+        container.innerHTML = `
+          <div class="phone-frame">
+            <div class="sheet-body">
+              <p class="muted">Create an order in the Merchant Portal first to inspect its UPI intent, QR code, and UTR checkout.</p>
+            </div>
+          </div>`;
         return;
       }
 
       const apps = order.upi.appIntents || {};
+      const plainAmt = fmtPlainAmount(order.amountPaise);
+      const existingUtr = order.customerSubmittedUtr || order.utr || "";
+
+      const upiButtons = [
+        { name: "Paytm", badge: "PTM", cls: "ic-paytm", href: apps.paytm || order.upi.intentUri },
+        { name: "Google Pay", badge: "GPay", cls: "ic-gpay", href: apps.gpay || order.upi.intentUri },
+        { name: "PhonePe", badge: "Pe", cls: "ic-phonepe", href: apps.phonepe || order.upi.intentUri },
+        { name: "BHIM UPI", badge: "BHIM", cls: "ic-bhim", href: apps.bhim || order.upi.intentUri },
+        { name: "Amazon Pay", badge: "Pay", cls: "ic-amazon", href: apps.amazonpay || order.upi.intentUri },
+        { name: "CRED UPI", badge: "CRED", cls: "ic-cred", href: apps.cred || order.upi.intentUri },
+        { name: "MobiKwik", badge: "MWK", cls: "ic-mobikwik", href: apps.mobikwik || order.upi.intentUri },
+        { name: "All UPI Apps", badge: "UPI", cls: "ic-all", href: order.upi.intentUri },
+      ];
+
       container.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div>
-            <strong>${order.businessName}</strong> · Order <code>${order.id}</code>
+        <div class="phone-frame">
+          <div class="trust-strip">
+            <span class="trust-badge">🔒 Secure Checkout</span>
+            <span class="trust-meta">
+              <span>INR ${plainAmt}</span>
+              <span class="timer-pill" id="sessionTimer">${fmtClock(sessionSecondsLeft)}</span>
+            </span>
           </div>
-          <span class="badge b-${order.status}">${order.status}</span>
-        </div>
-        <div style="font-size:1.35rem;font-weight:700;margin-top:6px;">${fmtRupees(order.amountPaise)}</div>
-        <div class="muted">Payee VPA: <code>${order.upi.payeeVpa}</code> ${order.utr ? "· UTR: <code>" + order.utr + "</code>" : ""}</div>
 
-        <div class="qr-box">
-          <img src="${order.upi.qrImageDataUrl}" alt="UPI Scanner QR Code" />
-          <div class="muted">Scan QR code with any UPI scanner app</div>
-        </div>
-
-        <div style="margin-top:10px;">
-          <div class="muted">UPI Intent Links (Mobile):</div>
-          <div class="app-links">
-            <a class="app-link" href="${order.upi.intentUri}">Universal UPI App</a>
-            <a class="app-link" href="${apps.gpay || order.upi.intentUri}">Google Pay</a>
-            <a class="app-link" href="${apps.phonepe || order.upi.intentUri}">PhonePe</a>
-            <a class="app-link" href="${apps.paytm || order.upi.intentUri}">Paytm</a>
-            <a class="app-link" href="${apps.bhim || order.upi.intentUri}">BHIM</a>
+          <div class="checkout-banner">
+            <div class="checkout-banner-left">
+              <span>Payment</span>
+              <span class="sec-chip">✓ Security</span>
+            </div>
+            <span class="pay-timer" id="payTimer">${fmtClock(paySecondsLeft)}</span>
           </div>
-        </div>
 
-        <div style="margin-top:10px;" class="muted">
-          Hosted Checkout Link: <code>${order.checkoutUrl}</code>
-        </div>
-        <div style="margin-top:6px;" class="muted">
-          UPI Intent URI: <code>${order.upi.intentUri}</code>
+          <div class="sheet-body">
+            <div class="amount-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span class="muted"><strong>${order.businessName}</strong> · <code>${order.id}</code></span>
+                <span class="badge b-${order.status}">${order.status}</span>
+              </div>
+              <div class="amount-label">Amount Payable</div>
+              <div class="amount-big">${fmtRupees(order.amountPaise)}</div>
+              <div class="muted">Please fill in UTR after successful payment</div>
+              <div class="muted" style="font-weight:700;color:#334155;margin-top:2px;">Use Mobile Scan QR To Pay</div>
+
+              <div class="qr-wrap">
+                <img src="${order.upi.qrImageDataUrl}" alt="UPI Scanner QR Code" />
+              </div>
+
+              <div class="qr-warning">
+                Do not save QR codes for repeated payments, or the funds may not be credited.
+              </div>
+
+              <button type="button" class="save-qr-btn" onclick="saveQrImage('${order.upi.qrImageDataUrl}', '${order.id}')">
+                ⬇ Save QR
+              </button>
+            </div>
+
+            <div class="section-head">
+              <span>Choose a payment method to pay</span>
+              <span class="muted">UPI Intent</span>
+            </div>
+
+            <div class="upi-grid">
+              ${upiButtons
+                .map(
+                  (b) => `
+                  <a class="upi-app-btn" href="${b.href}">
+                    <span class="upi-app-left">
+                      <span class="app-icon ${b.cls}">${b.badge}</span>
+                      <span class="upi-app-name">${b.name}</span>
+                    </span>
+                    <span class="chev">›</span>
+                  </a>`
+                )
+                .join("")}
+            </div>
+
+            <div class="section-head">
+              <span>Copy the UPI &amp; Amount</span>
+            </div>
+
+            <div class="copy-card">
+              <div>
+                <div class="copy-label">UPI ID</div>
+                <div class="copy-val">${order.upi.payeeVpa}</div>
+              </div>
+              <button type="button" class="copy-btn" onclick="copyTextValue('${order.upi.payeeVpa}', this)">Copy</button>
+            </div>
+
+            <div class="copy-card">
+              <div>
+                <div class="copy-label">Exact Amount (INR)</div>
+                <div class="copy-val">${plainAmt}</div>
+              </div>
+              <button type="button" class="copy-btn" onclick="copyTextValue('${plainAmt}', this)">Copy</button>
+            </div>
+
+            <div class="section-head">
+              <span>Paid? Submit UTR / Ref No</span>
+              <span class="muted">12-digit UTR</span>
+            </div>
+
+            <form class="utr-box" onsubmit="submitOrderUtr(event, '${order.id}')">
+              <label for="utrInput" style="margin-top:0;"><span style="color:var(--red);">*</span> UTR / UPI Ref No / Transaction ID</label>
+              <input id="utrInput" type="text" placeholder="Enter 12-digit UTR (e.g. 412345678901)" value="${existingUtr}" required />
+              <button type="submit" class="utr-submit-btn">Submit UTR / Ref No</button>
+              <div id="utrMsg" class="msg"></div>
+            </form>
+
+            <div class="sheet-footer">
+              <div>🛡️ This payment is secured by UPI APP Pay</div>
+              <div style="margin-top:6px;">
+                Hosted Link: <code>${order.checkoutUrl}</code>
+              </div>
+              <div style="margin-top:6px;">
+                Payment page not loading? <a href="${order.upi.intentUri}">Tap here to open UPI app</a>
+              </div>
+            </div>
+          </div>
         </div>
       `;
     }
