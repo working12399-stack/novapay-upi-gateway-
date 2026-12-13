@@ -197,7 +197,7 @@ app.post("/api/h2h/confirm", async (req, res) => {
 });
 
 // Fallback to frontend index.html for browser routes
-app.get("*", (req, res) => {
+app.use("*", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
