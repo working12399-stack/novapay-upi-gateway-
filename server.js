@@ -358,7 +358,7 @@ app.post("/v1/orders", authenticateMerchant, async (req, res) => {
     if (!Number.isInteger(amountPaise) || amountPaise < 100) {
       return res.status(400).json({
         error:
-          "amountPaise must be an integer >= 100 (e.g., 19900 for ₹199.00)",
+          "amountPaise must be an integer >= 100 (e.g., 30000 for ₹300.00)",
       });
     }
 
@@ -400,6 +400,14 @@ app.post("/v1/orders", authenticateMerchant, async (req, res) => {
 
     const appIntents = {
       universal: intentUri,
+      paytm: buildUpiIntentUri({
+        vpa: PAYEE_VPA,
+        payeeName: PAYEE_NAME,
+        txnRef,
+        amountRupees,
+        note,
+        appScheme: "paytmmp",
+      }),
       gpay: buildUpiIntentUri({
         vpa: PAYEE_VPA,
         payeeName: PAYEE_NAME,
@@ -416,14 +424,6 @@ app.post("/v1/orders", authenticateMerchant, async (req, res) => {
         note,
         appScheme: "phonepe",
       }),
-      paytm: buildUpiIntentUri({
-        vpa: PAYEE_VPA,
-        payeeName: PAYEE_NAME,
-        txnRef,
-        amountRupees,
-        note,
-        appScheme: "paytmmp",
-      }),
       bhim: buildUpiIntentUri({
         vpa: PAYEE_VPA,
         payeeName: PAYEE_NAME,
@@ -431,6 +431,30 @@ app.post("/v1/orders", authenticateMerchant, async (req, res) => {
         amountRupees,
         note,
         appScheme: "bhim",
+      }),
+      amazonpay: buildUpiIntentUri({
+        vpa: PAYEE_VPA,
+        payeeName: PAYEE_NAME,
+        txnRef,
+        amountRupees,
+        note,
+        appScheme: "amazonpay",
+      }),
+      cred: buildUpiIntentUri({
+        vpa: PAYEE_VPA,
+        payeeName: PAYEE_NAME,
+        txnRef,
+        amountRupees,
+        note,
+        appScheme: "credpay",
+      }),
+      mobikwik: buildUpiIntentUri({
+        vpa: PAYEE_VPA,
+        payeeName: PAYEE_NAME,
+        txnRef,
+        amountRupees,
+        note,
+        appScheme: "mobikwik",
       }),
     };
 
@@ -467,6 +491,8 @@ app.post("/v1/orders", authenticateMerchant, async (req, res) => {
         expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
       },
       utr: null,
+      customerSubmittedUtr: null,
+      utrSubmittedAt: null,
       createdAt: new Date().toISOString(),
     };
 
@@ -483,7 +509,7 @@ app.post("/v1/orders", authenticateMerchant, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. Hosted Checkout Public Details + Authenticated Merchant Status Endpoint
+// 4. Hosted Checkout Public Details + UTR Submission + Status Endpoint
 // ---------------------------------------------------------------------------
 app.get("/v1/orders/:orderId/checkout", (req, res) => {
   const order = orders.get(req.params.orderId);
@@ -501,8 +527,37 @@ app.get("/v1/orders/:orderId/checkout", (req, res) => {
       currency: order.currency,
       status: order.status,
       utr: order.utr,
+      customerSubmittedUtr: order.customerSubmittedUtr,
       upi: order.upi,
     },
+  });
+});
+
+app.post("/v1/orders/:orderId/submit-utr", (req, res) => {
+  const order = orders.get(req.params.orderId);
+  if (!order) {
+    return res.status(404).json({ error: "Order not found" });
+  }
+
+  const utrValue = String(req.body?.utr || "").trim();
+  if (!/^[A-Za-z0-9_-]{6,32}$/.test(utrValue)) {
+    return res.status(400).json({
+      error: "Enter a valid UTR / Transaction Reference number (6–32 characters).",
+    });
+  }
+
+  order.customerSubmittedUtr = utrValue;
+  order.utrSubmittedAt = new Date().toISOString();
+  if (!order.utr) {
+    order.utr = utrValue;
+  }
+
+  return res.json({
+    ok: true,
+    orderId: order.id,
+    status: order.status,
+    utr: order.customerSubmittedUtr,
+    submittedAt: order.utrSubmittedAt,
   });
 });
 
@@ -519,6 +574,7 @@ app.get("/v1/orders/:orderId/status", authenticateMerchant, (req, res) => {
     amountPaise: order.amountPaise,
     netMerchantAmountPaise: order.netMerchantAmountPaise,
     utr: order.utr,
+    customerSubmittedUtr: order.customerSubmittedUtr,
     paidAt: order.paidAt || null,
   });
 });
@@ -541,7 +597,7 @@ app.post("/v1/sandbox/simulate-webhook", async (req, res) => {
         data: {
           orderId: order.id,
           amountPaise: order.amountPaise,
-          utr: `SIM${Date.now()}`,
+          utr: order.customerSubmittedUtr || `SIM${Date.now()}`,
         },
       }
     : {
@@ -581,4 +637,3 @@ app.post("/v1/sandbox/simulate-webhook", async (req, res) => {
 app.listen(PORT, () => {
   console.log(`NovaPay Ready-Made Gateway running at http://localhost:${PORT}`);
 });
-    
