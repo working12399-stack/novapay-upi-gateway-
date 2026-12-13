@@ -31,10 +31,6 @@
       font-size: 20px;
       margin: 0 0 6px;
     }
-    h2 {
-      font-size: 16px;
-      margin: 0 0 10px;
-    }
     .sub {
       font-size: 13px;
       color: #667085;
@@ -97,6 +93,17 @@
       font-size: 13px;
       word-break: break-word;
       display: none;
+      margin-bottom: 10px;
+    }
+    .alert-info {
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      margin-bottom: 10px;
     }
     .order-box {
       background: #f9fafb;
@@ -104,7 +111,7 @@
       border-radius: 8px;
       padding: 12px;
       font-size: 13px;
-      display: none;
+      margin-top: 10px;
     }
     .row {
       margin-bottom: 6px;
@@ -133,7 +140,7 @@
   <div class="container">
     <div class="card">
       <h1>NovaPay H2H UPI Checkout</h1>
-      <p class="sub">Create a UPI deeplink order, open your UPI app, and confirm payment with UTR.</p>
+      <p class="sub">Create a UPI order, view order &amp; deeplink details, open your UPI app, and confirm payment with UTR.</p>
 
       <form id="createOrderForm">
         <label for="amount">Amount (INR ₹)</label>
@@ -155,15 +162,17 @@
       </form>
 
       <div id="errorBox" class="alert-error"></div>
+      <div id="infoBox" class="alert-info"></div>
 
       <div id="orderBox" class="order-box">
-        <div class="row"><strong>Order ID:</strong> <span id="outOrderId"></span></div>
-        <div class="row"><strong>Merchant Order:</strong> <span id="outMerchantOrderId"></span></div>
-        <div class="row"><strong>Amount:</strong> ₹<span id="outAmount"></span></div>
-        <div class="row"><strong>Status:</strong> <span id="outStatus" class="badge">PENDING</span></div>
-        <div class="row"><strong>Deeplink:</strong> <span id="outDeeplink"></span></div>
+        <div class="row"><strong>Order ID:</strong> <span id="outOrderId">—</span></div>
+        <div class="row"><strong>Merchant Order:</strong> <span id="outMerchantOrderId">—</span></div>
+        <div class="row"><strong>Amount:</strong> ₹<span id="outAmount">—</span></div>
+        <div class="row"><strong>UTR:</strong> <span id="outUtr">—</span></div>
+        <div class="row"><strong>Status:</strong> <span id="outStatus" class="badge">NO ORDER</span></div>
+        <div class="row"><strong>Deeplink:</strong> <span id="outDeeplink">—</span></div>
 
-        <a id="openUpiBtn" class="btn-link" href="#">Open UPI App</a>
+        <a id="openUpiBtn" class="btn-link" href="javascript:void(0)">Open UPI App</a>
         <button type="button" class="secondary" id="copyDeeplinkBtn">Copy UPI Deeplink</button>
         <button type="button" class="secondary" id="refreshStatusBtn">Refresh Order Status</button>
 
@@ -180,11 +189,12 @@
     const form = document.getElementById("createOrderForm");
     const createBtn = document.getElementById("createBtn");
     const errorBox = document.getElementById("errorBox");
-    const orderBox = document.getElementById("orderBox");
+    const infoBox = document.getElementById("infoBox");
 
     const outOrderId = document.getElementById("outOrderId");
     const outMerchantOrderId = document.getElementById("outMerchantOrderId");
     const outAmount = document.getElementById("outAmount");
+    const outUtr = document.getElementById("outUtr");
     const outStatus = document.getElementById("outStatus");
     const outDeeplink = document.getElementById("outDeeplink");
     const openUpiBtn = document.getElementById("openUpiBtn");
@@ -197,13 +207,22 @@
     let currentDeeplink = "";
 
     function showError(msg) {
+      infoBox.style.display = "none";
       errorBox.textContent = msg;
       errorBox.style.display = "block";
     }
 
-    function clearError() {
+    function showInfo(msg) {
+      errorBox.style.display = "none";
+      infoBox.textContent = msg;
+      infoBox.style.display = "block";
+    }
+
+    function clearMessages() {
       errorBox.textContent = "";
       errorBox.style.display = "none";
+      infoBox.textContent = "";
+      infoBox.style.display = "none";
     }
 
     function setStatusBadge(status) {
@@ -222,9 +241,24 @@
       }
     }
 
+    function renderOrder(data) {
+      currentOrderId = data.order_id;
+      currentDeeplink = data.deeplink || currentDeeplink;
+
+      outOrderId.textContent = data.order_id || "—";
+      outMerchantOrderId.textContent = data.merchant_order_id || "—";
+      outAmount.textContent = data.amount || "—";
+      outUtr.textContent = data.utr || "—";
+      if (currentDeeplink) {
+        outDeeplink.textContent = currentDeeplink;
+        openUpiBtn.href = currentDeeplink;
+      }
+      setStatusBadge(data.status || "PENDING");
+    }
+
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearError();
+      clearMessages();
       createBtn.disabled = true;
       createBtn.textContent = "Creating Order...";
 
@@ -248,18 +282,8 @@
           throw new Error(json.message || `Request failed (HTTP ${res.status})`);
         }
 
-        const data = json.data;
-        currentOrderId = data.order_id;
-        currentDeeplink = data.deeplink;
-
-        outOrderId.textContent = data.order_id;
-        outMerchantOrderId.textContent = data.merchant_order_id;
-        outAmount.textContent = data.amount;
-        outDeeplink.textContent = data.deeplink;
-        openUpiBtn.href = data.deeplink;
-        setStatusBadge(data.status);
-
-        orderBox.style.display = "block";
+        renderOrder(json.data);
+        showInfo("Order created! Use 'Open UPI App' or copy the deeplink below, then enter UTR and confirm.");
       } catch (err) {
         showError(err.message || "Failed to create order");
       } finally {
@@ -269,36 +293,43 @@
     });
 
     copyDeeplinkBtn.addEventListener("click", async () => {
-      if (!currentDeeplink) return;
+      if (!currentDeeplink) {
+        showError("Create an order first to get a UPI deeplink.");
+        return;
+      }
       try {
         await navigator.clipboard.writeText(currentDeeplink);
-        copyDeeplinkBtn.textContent = "Copied!";
-        setTimeout(() => {
-          copyDeeplinkBtn.textContent = "Copy UPI Deeplink";
-        }, 1500);
+        showInfo("UPI deeplink copied to clipboard.");
       } catch {
         showError("Could not copy automatically; copy the deeplink text shown above.");
       }
     });
 
     refreshStatusBtn.addEventListener("click", async () => {
-      if (!currentOrderId) return;
-      clearError();
+      if (!currentOrderId) {
+        showError("No active order yet.");
+        return;
+      }
+      clearMessages();
       try {
         const res = await fetch(`/api/h2h/status/${encodeURIComponent(currentOrderId)}`);
         const json = await parseJsonSafe(res);
         if (!res.ok || !json.data) {
           throw new Error(json.message || "Failed to check status");
         }
-        setStatusBadge(json.data.status);
+        renderOrder(json.data);
+        showInfo(`Latest status: ${json.data.status}`);
       } catch (err) {
         showError(err.message);
       }
     });
 
     confirmPaidBtn.addEventListener("click", async () => {
-      if (!currentOrderId) return;
-      clearError();
+      if (!currentOrderId) {
+        showError("No active order yet.");
+        return;
+      }
+      clearMessages();
       confirmPaidBtn.disabled = true;
       confirmPaidBtn.textContent = "Confirming...";
 
@@ -316,7 +347,8 @@
         if (!res.ok || !json.data) {
           throw new Error(json.message || "Failed to confirm payment");
         }
-        setStatusBadge(json.data.status);
+        renderOrder(json.data);
+        showInfo("Payment marked as PAID.");
       } catch (err) {
         showError(err.message);
       } finally {
