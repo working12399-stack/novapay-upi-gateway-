@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaPay — Admin Control Panel</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f3f5f9;
+      color: #101828;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .topbar a {
+      font-size: 13px;
+      color: #1d4ed8;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+      border: 1px solid #e4e7ec;
+      box-shadow: 0 2px 8px rgba(16, 24, 40, 0.05);
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0 0 4px;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 10px;
+    }
+    h3 {
+      font-size: 14px;
+      margin: 12px 0 8px;
+      color: #344054;
+    }
+    .sub {
+      font-size: 13px;
+      color: #667085;
+      margin: 0 0 14px;
+    }
+    .grid2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #344054;
+      margin-bottom: 4px;
+    }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #d0d5dd;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 10px;
+      background: #ffffff;
+    }
+    button {
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #1d4ed8;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+    button.secondary {
+      background: #eef2ff;
+      color: #1d4ed8;
+    }
+    button.success {
+      background: #047857;
+      color: #ffffff;
+    }
+    button.danger {
+      background: #fef2f2;
+      color: #b42318;
+      border: 1px solid #fecdca;
+    }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      display: none;
+      word-break: break-word;
+    }
+    .alert.err {
+      background: #fef2f2;
+      color: #b42318;
+      border: 1px solid #fecdca;
+    }
+    .alert.ok {
+      background: #ecfdf3;
+      color: #067647;
+      border: 1px solid #abefc6;
+    }
+    .item-box {
+      background: #f9fafb;
+      border: 1px solid #eaecf0;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .row-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #d1fae5;
+      color: #065f46;
+    }
+    .badge.off {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <a href="/">← Hosted UPI Checkout</a>
+      <a href="/merchant">Merchant Portal →</a>
+    </div>
+
+    <div id="errBox" class="alert err"></div>
+    <div id="okBox" class="alert ok"></div>
+
+    <!-- Admin Login -->
+    <div id="loginCard" class="card">
+      <h1>NovaPay Admin Login</h1>
+      <p class="sub">Control merchant pay-in/payout rates, collection &amp; payout bank accounts, and external provider routing.</p>
+
+      <form id="adminLoginForm">
+        <label for="adminEmail">Admin Email</label>
+        <input id="adminEmail" type="email" value="admin@novapay.local" required />
+
+        <label for="adminPassword">Admin Password</label>
+        <input id="adminPassword" type="password" value="Admin@12345" required />
+
+        <button type="submit">Login to Admin Panel</button>
+      </form>
+    </div>
+
+    <!-- Admin Dashboard -->
+    <div id="adminDashboard" class="hidden">
+      <div class="card">
+        <div class="row-between" style="margin-bottom: 0;">
+          <div>
+            <h1>NovaPay Operator Control</h1>
+            <div class="sub" style="margin: 0;">Manage merchants, rates, settlement bank accounts &amp; linked payment solutions.</div>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="secondary" id="refreshAllBtn" style="width: auto; padding: 8px 12px; margin: 0;">Refresh</button>
+            <button type="button" class="danger" id="adminLogoutBtn" style="width: auto; padding: 8px 12px; margin: 0;">Logout</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. Merchant Rates & Status -->
+      <div class="card">
+        <h2>1. Merchants — Pay-in &amp; Payout Rates</h2>
+        <p class="sub">Adjust pay-in percentage, payout percentage, flat payout fee, or credit balance for any merchant.</p>
+        <div id="merchantsList"></div>
+      </div>
+
+      <!-- 2. Collection & Payout Bank Accounts -->
+      <div class="card">
+        <h2>2. Collection &amp; Payout Bank Accounts</h2>
+        <p class="sub">Set your collection bank/UPI details and payout settlement bank account.</p>
+
+        <form id="bankForm">
+          <h3>Collection Account (Pay-in)</h3>
+          <div class="grid2">
+            <div>
+              <label for="colUpi">Collection UPI ID</label>
+              <input id="colUpi" type="text" placeholder="yourname@upi" />
+            </div>
+            <div>
+              <label for="colHolder">Account Holder Name</label>
+              <input id="colHolder" type="text" placeholder="NovaPay Collections" />
+            </div>
+            <div>
+              <label for="colBank">Bank Name</label>
+              <input id="colBank" type="text" placeholder="HDFC Bank" />
+            </div>
+            <div>
+              <label for="colAcc">Account Number</label>
+              <input id="colAcc" type="text" placeholder="50200012345678" />
+            </div>
+            <div>
+              <label for="colIfsc">IFSC Code</label>
+              <input id="colIfsc" type="text" placeholder="HDFC0001234" maxlength="11" />
+            </div>
+          </div>
+
+          <h3>Payout Account (Settlement / Disbursement)</h3>
+          <div class="grid2">
+            <div>
+              <label for="payHolder">Account Holder Name</label>
+              <input id="payHolder" type="text" placeholder="NovaPay Payouts" />
+            </div>
+            <div>
+              <label for="payBank">Bank Name</label>
+              <input id="payBank" type="text" placeholder="ICICI Bank" />
+            </div>
+            <div>
+              <label for="payAcc">Account Number</label>
+              <input id="payAcc" type="text" placeholder="000405123456" />
+            </div>
+            <div>
+              <label for="payIfsc">IFSC Code</label>
+              <input id="payIfsc" type="text" placeholder="ICIC0000004" maxlength="11" />
+            </div>
+          </div>
+
+          <button type="submit" class="success">Save Collection &amp; Payout Accounts</button>
+        </form>
+      </div>
+
+      <!-- 3. Link External Payment Solutions (Auto-Routing) -->
+      <div class="card">
+        <h2>3. Linked Payment Solutions (Auto-Routing)</h2>
+        <p class="sub">Connect another payment solution/aggregator endpoint so orders and payouts automatically route through it based on priority.</p>
+
+        <form id="addProviderForm">
+          <div class="grid2">
+            <div>
+              <label for="prvName">Provider Name</label>
+              <input id="prvName" type="text" placeholder="Partner Gateway B" required />
+            </div>
+            <div>
+              <label for="prvType">Provider Type</label>
+              <select id="prvType">
+                <option value="EXTERNAL_GATEWAY">EXTERNAL_GATEWAY (Pay-in + Payout)</option>
+                <option value="UPI_COLLECTOR">UPI_COLLECTOR</option>
+                <option value="BANK_PAYOUT_API">BANK_PAYOUT_API</option>
+              </select>
+            </div>
+            <div>
+              <label for="prvUrl">Webhook / Forward Endpoint URL</label>
+              <input id="prvUrl" type="url" placeholder="https://partner-gateway.example.com/api/route" />
+            </div>
+            <div>
+              <label for="prvPriority">Routing Priority (1 = Highest)</label>
+              <input id="prvPriority" type="number" min="1" value="1" required />
+            </div>
+          </div>
+          <button type="submit">Link Payment Provider</button>
+        </form>
+
+        <div id="providersList"></div>
+      </div>
+
+      <!-- 4. Recent Activity -->
+      <div class="card">
+        <h2>4. Recent Gateway Transactions</h2>
+        <div id="adminTxList"><div class="sub">No transactions yet.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ADMIN_TOKEN_KEY = "novapay_admin_token";
+    const errBox = document.getElementById("errBox");
+    const okBox = document.getElementById("okBox");
+    const loginCard = document.getElementById("loginCard");
+    const adminDashboard = document.getElementById("adminDashboard");
+
+    function showErr(msg) {
+      okBox.style.display = "none";
+      errBox.textContent = msg;
+      errBox.style.display = "block";
+    }
+
+    function showOk(msg) {
+      errBox.style.display = "none";
+      okBox.textContent = msg;
+      okBox.style.display = "block";
+    }
+
+    function clearAlerts() {
+      errBox.style.display = "none";
+      okBox.style.display = "none";
+    }
+
+    function getAdminToken() {
+      return localStorage.getItem(ADMIN_TOKEN_KEY) || "";
+    }
+
+    async function adminFetch(url, options = {}) {
+      const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      };
+      const token = getAdminToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(url, { ...options, headers });
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`Unexpected response (HTTP ${res.status}): ${text.slice(0, 120)}`);
+      }
+      if (!res.ok || (data.code && data.code !== 200)) {
+        throw new Error(data.message || `Request failed (HTTP ${res.status})`);
+      }
+      return data;
+    }
+
+    async function loadAdminOverview() {
+      const res = await adminFetch("/api/admin/overview");
+      const { merchants, settlementAccounts, providers, recentTransactions } = res.data;
+
+      // Render merchants
+      const merchantsList = document.getElementById("merchantsList");
+      merchantsList.innerHTML = merchants
+        .map(
+          (m) => `
+          <div class="item-box">
+            <div class="row-between">
+              <strong>${m.name} (${m.id})</strong>
+              <span class="badge ${m.status === "ACTIVE" ? "" : "off"}">${m.status} • Balance ₹${m.balance}</span>
+            </div>
+            <div class="sub" style="margin-bottom: 8px;">${m.email}</div>
+            <div class="grid2">
+              <div>
+                <label>Pay-in Rate (%)</label>
+                <input type="number" step="0.01" id="in_${m.id}" value="${m.payinRatePct}" />
+              </div>
+              <div>
+                <label>Payout Rate (%)</label>
+                <input type="number" step="0.01" id="out_${m.id}" value="${m.payoutRatePct}" />
+              </div>
+              <div>
+                <label>Payout Flat Fee (₹)</label>
+                <input type="number" step="0.01" id="flat_${m.id}" value="${m.payoutFlatFee}" />
+              </div>
+              <div>
+                <label>Add/Adjust Balance (₹)</label>
+                <input type="number" step="0.01" id="cred_${m.id}" value="0" />
+              </div>
+              <div>
+                <label>Status</label>
+                <select id="st_${m.id}">
+                  <option value="ACTIVE" ${m.status === "ACTIVE" ? "selected" : ""}>ACTIVE</option>
+                  <option value="SUSPENDED" ${m.status === "SUSPENDED" ? "selected" : ""}>SUSPENDED</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" class="secondary" onclick="saveMerchantRates('${m.id}')">Save Merchant Settings</button>
+          </div>`
+        )
+        .join("");
+
+      // Populate bank accounts
+      const col = settlementAccounts.collectionBank || {};
+      const pay = settlementAccounts.payoutBank || {};
+      document.getElementById("colUpi").value = col.upiId || "";
+      document.getElementById("colHolder").value = col.holderName || "";
+      document.getElementById("colBank").value = col.bankName || "";
+      document.getElementById("colAcc").value = col.accountNumber || "";
+      document.getElementById("colIfsc").value = col.ifsc || "";
+
+      document.getElementById("payHolder").value = pay.holderName || "";
+      document.getElementById("payBank").value = pay.bankName || "";
+      document.getElementById("payAcc").value = pay.accountNumber || "";
+      document.get
+              
