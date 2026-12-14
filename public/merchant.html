@@ -3,178 +3,441 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NovaPay — Merchant Portal</title>
+  <title>NovaPay Merchant Portal</title>
   <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --sidebar-bg: #ffffff;
+      --border: #e5e7eb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #059669;
+      --danger: #dc2626;
+      --warning: #d97706;
+    }
+
     * {
       box-sizing: border-box;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
     }
+
     body {
       margin: 0;
-      padding: 16px;
-      background: #f3f5f9;
-      color: #101828;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
     }
-    .container {
-      max-width: 720px;
-      margin: 0 auto;
+
+    .hidden {
+      display: none !important;
     }
-    .topbar {
+
+    /* Login Screen */
+    .login-wrap {
+      min-height: 100vh;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+
+    .brand-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      background: var(--primary);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+    }
+
+    .login-sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text);
+      background: #fff;
       margin-bottom: 14px;
     }
-    .topbar a {
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border: none;
+      border-radius: 6px;
       font-size: 13px;
-      color: #1d4ed8;
-      text-decoration: none;
       font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
     }
-    .card {
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 16px;
-      border: 1px solid #e4e7ec;
-      box-shadow: 0 2px 8px rgba(16, 24, 40, 0.05);
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      width: 100%;
     }
-    h1 {
-      font-size: 20px;
-      margin: 0 0 4px;
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
     }
-    h2 {
-      font-size: 16px;
-      margin: 0 0 10px;
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12px;
+      width: auto;
     }
-    .sub {
+
+    .btn-outline {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid #d1d5db;
+      width: auto;
+    }
+
+    .btn-outline:hover {
+      background: #f9fafb;
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+      width: auto;
+    }
+
+    .alert {
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+
+    .alert-error {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    .alert-ok {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+
+    /* Portal Layout */
+    .portal {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar-header {
+      height: 52px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #4b5563;
+      padding: 12px 14px 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .nav-group-btn {
+      width: 100%;
+      background: none;
+      border: none;
+      padding: 9px 14px;
+      text-align: left;
       font-size: 13px;
-      color: #667085;
-      margin: 0 0 14px;
+      font-weight: 600;
+      color: #374151;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
     }
-    .grid2 {
+
+    .nav-group-btn:hover {
+      background: #f9fafb;
+    }
+
+    .nav-item {
+      width: 100%;
+      background: none;
+      border: none;
+      padding: 8px 14px 8px 28px;
+      text-align: left;
+      font-size: 13px;
+      color: #4b5563;
+      cursor: pointer;
+      display: block;
+    }
+
+    .nav-item:hover {
+      background: #f9fafb;
+      color: var(--primary);
+    }
+
+    .nav-item.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+      border-right: 3px solid var(--primary);
+    }
+
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      height: 52px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+
+    .content {
+      padding: 16px;
+      flex: 1;
+    }
+
+    .breadcrumb {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #374151;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #f3f4f6;
+    }
+
+    .cards-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .metric-box {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 12px;
+      text-align: center;
+      background: #fafafa;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .metric-value {
+      font-size: 16px;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .form-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
     }
-    .stat {
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: left;
+    }
+
+    th {
       background: #f9fafb;
-      border: 1px solid #eaecf0;
-      border-radius: 10px;
-      padding: 12px;
-    }
-    .stat-label {
-      font-size: 12px;
-      color: #667085;
-      margin-bottom: 4px;
-    }
-    .stat-val {
-      font-size: 18px;
+      color: #374151;
       font-weight: 700;
-      color: #101828;
-      word-break: break-all;
     }
-    label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: #344054;
-      margin-bottom: 5px;
-    }
-    input, select, pre {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid #d0d5dd;
-      border-radius: 8px;
-      font-size: 14px;
-      margin-bottom: 12px;
-      background: #ffffff;
-    }
-    pre {
-      background: #0f172a;
-      color: #e2e8f0;
-      font-size: 12px;
+
+    .table-wrap {
       overflow-x: auto;
-      line-height: 1.45;
     }
-    button {
-      width: 100%;
-      padding: 11px 14px;
-      border: none;
-      border-radius: 8px;
-      font-size: 14px;
+
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
       font-weight: 600;
-      cursor: pointer;
-      background: #1d4ed8;
-      color: #ffffff;
-      margin-bottom: 8px;
-    }
-    button.secondary {
-      background: #eef2ff;
+      background: #eff6ff;
       color: #1d4ed8;
     }
-    button.success {
-      background: #047857;
-      color: #ffffff;
+
+    .status-pill.ok {
+      background: #ecfdf5;
+      color: #065f46;
     }
-    button.danger {
-      background: #fef2f2;
-      color: #b42318;
-      border: 1px solid #fecdca;
+
+    .status-pill.warn {
+      background: #fffbeb;
+      color: #92400e;
     }
-    .alert {
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      margin-bottom: 12px;
-      display: none;
-      word-break: break-word;
-    }
-    .alert.err {
-      background: #fef2f2;
-      color: #b42318;
-      border: 1px solid #fecdca;
-    }
-    .alert.ok {
-      background: #ecfdf3;
-      color: #067647;
-      border: 1px solid #abefc6;
-    }
-    .tx-item {
-      border: 1px solid #eaecf0;
+
+    .mono-box {
       background: #f9fafb;
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-      font-size: 13px;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      word-break: break-all;
+      white-space: pre-wrap;
     }
-    .tx-top {
-      display: flex;
-      justify-content: space-between;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-    .hidden {
+
+    .drawer-backdrop {
       display: none;
+    }
+
+    @media (max-width: 768px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: -230px;
+        bottom: 0;
+        z-index: 40;
+        transition: left 0.2s ease;
+      }
+
+      .sidebar.open {
+        left: 0;
+      }
+
+      .drawer-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.35);
+        z-index: 30;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="topbar">
-      <a href="/">← Hosted UPI Checkout</a>
-      <a href="/admin">Admin Portal →</a>
-    </div>
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="brand">
+        <span class="brand-badge">N</span>
+        <span>NovaPay Merchant</span>
+      </div>
+      <div class="login-sub">Sign in to view wallet balances, orders, withdrawals, and API keys.</div>
 
-    <div id="errBox" class="alert err"></div>
-    <div id="okBox" class="alert ok"></div>
-
-    <!-- Login Card -->
-    <div id="loginCard" class="card">
-      <h1>NovaPay Merchant Login</h1>
-      <p class="sub">Sign in to manage API integration, check transactions, request withdrawals, and send payouts.</p>
+      <div id="loginAlert" class="alert alert-error hidden"></div>
 
       <form id="loginForm">
         <label for="loginEmail">Merchant Email</label>
@@ -183,232 +446,598 @@
         <label for="loginPassword">Password</label>
         <input id="loginPassword" type="password" value="Merchant@12345" required />
 
-        <button type="submit" id="loginBtn">Login to Merchant Portal</button>
+        <button type="submit" class="btn btn-primary" id="loginSubmitBtn">Login</button>
       </form>
     </div>
+  </div>
 
-    <!-- Dashboard -->
-    <div id="dashboard" class="hidden">
-      <div class="card">
-        <div class="topbar" style="margin-bottom: 8px;">
-          <div>
-            <h1 id="mName">Merchant</h1>
-            <div class="sub" id="mMeta" style="margin: 0;"></div>
-          </div>
-          <button type="button" class="danger" id="logoutBtn" style="width: auto; padding: 8px 14px; margin: 0;">Logout</button>
+  <!-- PORTAL VIEW -->
+  <div id="portalView" class="portal hidden">
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <span style="font-weight:700; font-size:13px;">Navigation</span>
+        <button type="button" class="btn btn-outline btn-sm" id="toggleSidebarBtn">☰</button>
+      </div>
+
+      <button type="button" class="nav-item active" data-page="home">Home</button>
+
+      <div class="nav-title">Orders</div>
+      <button type="button" class="nav-item" data-page="payin-orders">Payin Orders</button>
+      <button type="button" class="nav-item" data-page="payout-orders">Payout Orders</button>
+
+      <div class="nav-title">Funds</div>
+      <button type="button" class="nav-item" data-page="withdrawals">Withdrawals</button>
+      <button type="button" class="nav-item" data-page="settlements">Settlement Records</button>
+      <button type="button" class="nav-item" data-page="fund-records">Fund Records</button>
+
+      <div class="nav-title">Account</div>
+      <button type="button" class="nav-item" data-page="account-info">Account Info</button>
+      <button type="button" class="nav-item" data-page="api-keys">API Keys</button>
+      <button type="button" class="nav-item" data-page="change-password">Change Login Password</button>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-outline btn-sm" id="mobileMenuBtn">☰</button>
+          <span>NOVAPAY</span>
         </div>
-
-        <div class="grid2">
-          <div class="stat">
-            <div class="stat-label">Available Balance</div>
-            <div class="stat-val" id="mBalance">₹0.00</div>
-          </div>
-          <div class="stat">
-            <div class="stat-label">Pay-in / Payout Fee</div>
-            <div class="stat-val" id="mRates">—</div>
-          </div>
+        <div class="topbar-right">
+          <span>Language: English</span>
+          <span>India Time</span>
+          <span id="clockText"></span>
+          <strong id="merchantBadge">Merchant</strong>
+          <button type="button" class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
         </div>
-      </div>
+      </header>
 
-      <!-- Integration & API Key -->
-      <div class="card">
-        <h2>API Integration &amp; Webhook</h2>
-        <label for="mApiKey">Merchant API Key (x-api-key)</label>
-        <input id="mApiKey" type="text" readonly />
-        <button type="button" class="secondary" id="copyKeyBtn">Copy API Key</button>
+      <main class="content">
+        <div id="globalAlert" class="alert alert-ok hidden"></div>
+        <div id="breadcrumb" class="breadcrumb">Home</div>
 
-        <label for="webhookInput">Webhook Callback URL</label>
-        <input id="webhookInput" type="url" placeholder="https://your-site.com/webhook/novapay" />
-        <button type="button" class="secondary" id="saveWebhookBtn">Save Webhook URL</button>
+        <!-- HOME -->
+        <section id="page-home" class="page">
+          <div class="panel">
+            <div class="panel-title">Wallet Info</div>
+            <div class="cards-row">
+              <div class="metric-box">
+                <div class="metric-label">Payout Balance</div>
+                <div class="metric-value" id="statBalance">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Pending Withdrawals</div>
+                <div class="metric-value" id="statPendingWdr">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Unsettled Balance</div>
+                <div class="metric-value" id="statUnsettled">0.00</div>
+              </div>
+            </div>
+          </div>
 
-        <label>Payout API Sample (POST /api/v1/payouts)</label>
-        <pre id="apiSample"></pre>
-      </div>
+          <div class="panel">
+            <div class="panel-title">Fee Info</div>
+            <div class="cards-row">
+              <div class="metric-box">
+                <div class="metric-label">Payin Rate (%)</div>
+                <div class="metric-value" id="feePayinRate">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Payin Fixed Fee</div>
+                <div class="metric-value" id="feePayinFixed">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Payout Rate (%)</div>
+                <div class="metric-value" id="feePayoutRate">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Payout Fixed Fee</div>
+                <div class="metric-value" id="feePayoutFixed">0.00</div>
+              </div>
+            </div>
+          </div>
+        </section>
 
-      <!-- Payout API (Bank Account + IFSC) -->
-      <div class="card">
-        <h2>Apply Payout (Bank Account + IFSC)</h2>
-        <p class="sub">Calls <code>POST /api/v1/payouts</code> with your merchant API key and deducts payout amount + fee from balance.</p>
+        <!-- PAYIN ORDERS -->
+        <section id="page-payin-orders" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Create Test Payin Order</div>
+            <form id="createPayinForm" class="form-grid">
+              <div>
+                <label for="payinAmount">Amount (INR)</label>
+                <input id="payinAmount" type="number" step="0.01" min="1" value="100.00" required />
+              </div>
+              <div>
+                <label for="payinOrderNo">Merchant Order No</label>
+                <input id="payinOrderNo" type="text" placeholder="ORD_1001" required />
+              </div>
+              <div>
+                <label for="payinNote">Note / Description</label>
+                <input id="payinNote" type="text" value="NovaPay Checkout" />
+              </div>
+              <div style="display:flex; align-items:flex-end;">
+                <button type="submit" class="btn btn-primary">Create Order &amp; Deeplink</button>
+              </div>
+            </form>
+            <div id="payinDeeplinkBox" class="mono-box hidden" style="margin-top:8px;"></div>
+          </div>
 
-        <form id="payoutForm">
-          <label for="poBeneficiary">Beneficiary Name</label>
-          <input id="poBeneficiary" type="text" placeholder="Rajesh Kumar" required />
+          <div class="panel">
+            <div class="panel-title">Payin Orders</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order ID</th>
+                    <th>Merchant Order No</th>
+                    <th>Amount</th>
+                    <th>Fee</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="payinTableBody">
+                  <tr><td colspan="5">No payin orders found.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
-          <label for="poAccount">Bank Account Number</label>
-          <input id="poAccount" type="text" placeholder="123456789012" required />
+        <!-- PAYOUT ORDERS -->
+        <section id="page-payout-orders" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Create Bank Payout (Account + IFSC)</div>
+            <form id="payoutForm" class="form-grid">
+              <div>
+                <label for="poName">Beneficiary Name</label>
+                <input id="poName" type="text" placeholder="Beneficiary Name" required />
+              </div>
+              <div>
+                <label for="poAccount">Bank Account Number</label>
+                <input id="poAccount" type="text" placeholder="Account Number" required />
+              </div>
+              <div>
+                <label for="poIfsc">IFSC Code</label>
+                <input id="poIfsc" type="text" maxlength="11" placeholder="HDFC0001234" required />
+              </div>
+              <div>
+                <label for="poAmount">Amount (INR)</label>
+                <input id="poAmount" type="number" step="0.01" min="1" value="500.00" required />
+              </div>
+              <div>
+                <label for="poMode">Transfer Mode</label>
+                <select id="poMode">
+                  <option value="IMPS">IMPS</option>
+                  <option value="NEFT">NEFT</option>
+                  <option value="RTGS">RTGS</option>
+                </select>
+              </div>
+              <div>
+                <label for="poRef">Reference ID (Optional)</label>
+                <input id="poRef" type="text" placeholder="REF_001" />
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <button type="submit" class="btn btn-success">Submit Payout Order</button>
+              </div>
+            </form>
+          </div>
 
-          <label for="poIfsc">IFSC Code</label>
-          <input id="poIfsc" type="text" placeholder="HDFC0001234" maxlength="11" required />
+          <div class="panel">
+            <div class="panel-title">Payout Orders</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Payout ID</th>
+                    <th>Beneficiary</th>
+                    <th>Account / IFSC</th>
+                    <th>Amount</th>
+                    <th>Fee</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="payoutTableBody">
+                  <tr><td colspan="6">No payout orders found.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
-          <label for="poAmount">Payout Amount (INR ₹)</label>
-          <input id="poAmount" type="number" step="0.01" min="1" value="500.00" required />
+        <!-- WITHDRAWALS -->
+        <section id="page-withdrawals" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Apply Withdrawal</div>
+            <form id="withdrawForm" class="form-grid">
+              <div>
+                <label for="wdAmount">Amount (INR)</label>
+                <input id="wdAmount" type="number" step="0.01" min="1" value="1000.00" required />
+              </div>
+              <div>
+                <label for="wdHolder">Account Holder Name</label>
+                <input id="wdHolder" type="text" placeholder="Holder Name" />
+              </div>
+              <div>
+                <label for="wdBank">Bank Name</label>
+                <input id="wdBank" type="text" placeholder="Bank Name" />
+              </div>
+              <div>
+                <label for="wdAccount">Account Number</label>
+                <input id="wdAccount" type="text" placeholder="Account Number" required />
+              </div>
+              <div>
+                <label for="wdIfsc">IFSC Code</label>
+                <input id="wdIfsc" type="text" maxlength="11" placeholder="SBIN0000123" required />
+              </div>
+              <div style="display:flex; align-items:flex-end;">
+                <button type="submit" class="btn btn-primary">Submit Withdrawal</button>
+              </div>
+            </form>
+          </div>
 
-          <label for="poMode">Transfer Mode</label>
-          <select id="poMode">
-            <option value="IMPS">IMPS</option>
-            <option value="NEFT">NEFT</option>
-            <option value="RTGS">RTGS</option>
-          </select>
+          <div class="panel">
+            <div class="panel-title">Withdrawal Records</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Amount</th>
+                    <th>Account</th>
+                    <th>IFSC</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="withdrawalTableBody">
+                  <tr><td colspan="5">No withdrawals found.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
-          <label for="poRef">Reference / Payout ID (Optional)</label>
-          <input id="poRef" type="text" placeholder="PAYOUT_001" />
+        <!-- SETTLEMENT RECORDS -->
+        <section id="page-settlements" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Settlement Records</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Record ID</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Net</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="settlementTableBody">
+                  <tr><td colspan="5">No settlement records found.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
-          <button type="submit" class="success" id="payoutBtn">Submit Bank Payout</button>
-        </form>
-      </div>
+        <!-- FUND RECORDS -->
+        <section id="page-fund-records" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Fund Ledger Records</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Txn ID</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Fee</th>
+                    <th>Net / Debit</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="fundTableBody">
+                  <tr><td colspan="6">No fund records found.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
-      <!-- Withdrawal Request -->
-      <div class="card">
-        <h2>Apply Withdrawal</h2>
-        <p class="sub">Request settlement withdrawal to your bank account.</p>
+        <!-- ACCOUNT INFO -->
+        <section id="page-account-info" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Account Info</div>
+            <div class="form-grid">
+              <div>
+                <label>Merchant ID</label>
+                <input id="accId" type="text" readonly />
+              </div>
+              <div>
+                <label>Merchant Name</label>
+                <input id="accName" type="text" readonly />
+              </div>
+              <div>
+                <label>Email</label>
+                <input id="accEmail" type="text" readonly />
+              </div>
+              <div>
+                <label>Status</label>
+                <input id="accStatus" type="text" readonly />
+              </div>
+            </div>
+            <form id="webhookForm">
+              <label for="webhookUrl">Webhook Callback URL</label>
+              <input id="webhookUrl" type="url" placeholder="https://example.com/webhook" />
+              <button type="submit" class="btn btn-primary btn-sm">Save Webhook URL</button>
+            </form>
+          </div>
+        </section>
 
-        <form id="withdrawForm">
-          <label for="wdAmount">Withdrawal Amount (INR ₹)</label>
-          <input id="wdAmount" type="number" step="0.01" min="1" value="1000.00" required />
+        <!-- API KEYS -->
+        <section id="page-api-keys" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">API Keys &amp; Integration</div>
+            <label for="apiKeyField">Merchant API Key (x-api-key)</label>
+            <input id="apiKeyField" type="text" readonly />
+            <button type="button" class="btn btn-outline btn-sm" id="copyApiKeyBtn" style="margin-bottom:14px;">Copy API Key</button>
 
-          <label for="wdHolder">Account Holder Name</label>
-          <input id="wdHolder" type="text" placeholder="Account Holder Name" />
+            <label>Payout API Request Example (POST /api/v1/payouts)</label>
+            <div id="apiSnippetBox" class="mono-box"></div>
+          </div>
+        </section>
 
-          <label for="wdBank">Bank Name</label>
-          <input id="wdBank" type="text" placeholder="State Bank of India" />
-
-          <label for="wdAccount">Bank Account Number</label>
-          <input id="wdAccount" type="text" placeholder="987654321012" required />
-
-          <label for="wdIfsc">IFSC Code</label>
-          <input id="wdIfsc" type="text" placeholder="SBIN0000123" maxlength="11" required />
-
-          <button type="submit" id="withdrawBtn">Request Withdrawal</button>
-        </form>
-      </div>
-
-      <!-- Transactions -->
-      <div class="card">
-        <div class="topbar" style="margin-bottom: 8px;">
-          <h2 style="margin: 0;">Transactions &amp; Payout History</h2>
-          <button type="button" class="secondary" id="refreshTxBtn" style="width: auto; padding: 7px 12px; margin: 0;">Refresh</button>
-        </div>
-        <div id="txList"><div class="sub">No transactions yet.</div></div>
-      </div>
+        <!-- CHANGE PASSWORD -->
+        <section id="page-change-password" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Change Login Password</div>
+            <p style="color:var(--muted); font-size:12px;">
+              Update <code>MERCHANT_PASSWORD</code> in your Render environment variables to change login credentials permanently.
+            </p>
+          </div>
+        </section>
+      </main>
     </div>
   </div>
 
   <script>
-    const TOKEN_KEY = "novapay_merchant_token";
-    const errBox = document.getElementById("errBox");
-    const okBox = document.getElementById("okBox");
-    const loginCard = document.getElementById("loginCard");
-    const dashboard = document.getElementById("dashboard");
+    const TOKEN_KEY = "novapay_merchant_portal_token";
+    let currentMerchant = null;
+    let currentTxData = { transactions: [], withdrawals: [], payouts: [] };
 
-    function showErr(msg) {
-      okBox.style.display = "none";
-      errBox.textContent = msg;
-      errBox.style.display = "block";
+    const loginView = document.getElementById("loginView");
+    const portalView = document.getElementById("portalView");
+    const loginAlert = document.getElementById("loginAlert");
+    const globalAlert = document.getElementById("globalAlert");
+    const sidebar = document.getElementById("sidebar");
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
+
+    function updateClock() {
+      const el = document.getElementById("clockText");
+      if (!el) return;
+      const now = new Date();
+      el.textContent = now.toISOString().replace("T", " ").slice(0, 19);
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    function showLoginError(msg) {
+      loginAlert.textContent = msg;
+      loginAlert.classList.remove("hidden");
     }
 
-    function showOk(msg) {
-      errBox.style.display = "none";
-      okBox.textContent = msg;
-      okBox.style.display = "block";
-    }
-
-    function clearAlerts() {
-      errBox.style.display = "none";
-      okBox.style.display = "none";
+    function showNotice(msg, isError = false) {
+      globalAlert.textContent = msg;
+      globalAlert.className = `alert ${isError ? "alert-error" : "alert-ok"}`;
+      globalAlert.classList.remove("hidden");
     }
 
     function getToken() {
       return localStorage.getItem(TOKEN_KEY) || "";
     }
 
-    async function apiFetch(url, options = {}) {
-      const headers = {
-        "Content-Type": "application/json",
-        ...(options.headers || {}),
-      };
+    async function api(url, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
       const token = getToken();
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const res = await fetch(url, { ...options, headers });
+      const res = await fetch(url, { ...opts, headers });
       const text = await res.text();
-      let data;
+      let json;
       try {
-        data = JSON.parse(text);
+        json = JSON.parse(text);
       } catch {
-        throw new Error(`Unexpected response (HTTP ${res.status}): ${text.slice(0, 120)}`);
+        throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
       }
-      if (!res.ok || (data.code && data.code !== 200)) {
-        throw new Error(data.message || `Request failed (HTTP ${res.status})`);
+      if (!res.ok || (json.code && json.code !== 200)) {
+        throw new Error(json.message || `Request failed (${res.status})`);
       }
-      return data;
+      return json;
     }
 
-    function updateApiSample(apiKey) {
-      const origin = window.location.origin;
-      document.getElementById("apiSample").textContent = JSON.stringify(
+    function setActivePage(pageName) {
+      document.querySelectorAll(".page").forEach((sec) => sec.classList.add("hidden"));
+      const target = document.getElementById(`page-${pageName}`);
+      if (target) target.classList.remove("hidden");
+
+      document.querySelectorAll(".nav-item").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.page === pageName);
+      });
+
+      const labelMap = {
+        "home": "Home",
+        "payin-orders": "Orders / Payin Orders",
+        "payout-orders": "Orders / Payout Orders",
+        "withdrawals": "Funds / Withdrawals",
+        "settlements": "Funds / Settlement Records",
+        "fund-records": "Funds / Fund Records",
+        "account-info": "Account / Account Info",
+        "api-keys": "Account / API Keys",
+        "change-password": "Account / Change Login Password",
+      };
+      document.getElementById("breadcrumb").textContent = labelMap[pageName] || "Home";
+      sidebar.classList.remove("open");
+      drawerBackdrop.classList.remove("open");
+    }
+
+    document.querySelectorAll(".nav-item[data-page]").forEach((btn) => {
+      btn.addEventListener("click", () => setActivePage(btn.dataset.page));
+    });
+
+    document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+      sidebar.classList.toggle("open");
+      drawerBackdrop.classList.toggle("open");
+    });
+
+    document.getElementById("toggleSidebarBtn").addEventListener("click", () => {
+      sidebar.classList.toggle("open");
+      drawerBackdrop.classList.toggle("open");
+    });
+
+    drawerBackdrop.addEventListener("click", () => {
+      sidebar.classList.remove("open");
+      drawerBackdrop.classList.remove("open");
+    });
+
+    function renderDashboard() {
+      const m = currentMerchant || {};
+      const { transactions = [], withdrawals = [], payouts = [] } = currentTxData;
+
+      document.getElementById("merchantBadge").textContent = m.name || "Merchant";
+      document.getElementById("statBalance").textContent = Number(m.balance || 0).toFixed(2);
+
+      const pendingWdr = withdrawals
+        .filter((w) => w.status === "PROCESSING" || w.status === "PENDING")
+        .reduce((sum, w) => sum + Number(w.amount || 0), 0);
+      document.getElementById("statPendingWdr").textContent = pendingWdr.toFixed(2);
+      document.getElementById("statUnsettled").textContent = "0.00";
+
+      document.getElementById("feePayinRate").textContent = Number(m.payinRatePct || 0).toFixed(2);
+      document.getElementById("feePayinFixed").textContent = "0.00";
+      document.getElementById("feePayoutRate").textContent = Number(m.payoutRatePct || 0).toFixed(2);
+      document.getElementById("feePayoutFixed").textContent = Number(m.payoutFlatFee || 0).toFixed(2);
+
+      document.getElementById("accId").value = m.id || "";
+      document.getElementById("accName").value = m.name || "";
+      document.getElementById("accEmail").value = m.email || "";
+      document.getElementById("accStatus").value = m.status || "ACTIVE";
+      document.getElementById("webhookUrl").value = m.webhookUrl || "";
+      document.getElementById("apiKeyField").value = m.apiKey || "";
+
+      document.getElementById("apiSnippetBox").textContent = JSON.stringify(
         {
-          url: `${origin}/api/v1/payouts`,
+          endpoint: `${window.location.origin}/api/v1/payouts`,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-api-key": apiKey,
+            "x-api-key": m.apiKey || "YOUR_API_KEY",
           },
           body: {
-            beneficiary_name: "Rajesh Kumar",
+            beneficiary_name: "Beneficiary Name",
             account_number: "123456789012",
             ifsc: "HDFC0001234",
             amount: "500.00",
             mode: "IMPS",
-            reference_id: "PAYOUT_001",
+            reference_id: "REF_001",
           },
         },
         null,
         2
       );
+
+      // Payin rows from PAYIN transactions
+      const payins = transactions.filter((t) => t.type === "PAYIN");
+      document.getElementById("payinTableBody").innerHTML = payins.length
+        ? payins
+            .map(
+              (p) => `<tr>
+                <td>${p.id}</td>
+                <td>${(p.meta && p.meta.merchant_order_id) || p.reference_id || "-"}</td>
+                <td>${p.amount}</td>
+                <td>${p.fee}</td>
+                <td><span class="status-pill ok">${p.status}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="5">No payin orders found.</td></tr>`;
+
+      // Payout rows
+      document.getElementById("payoutTableBody").innerHTML = payouts.length
+        ? payouts
+            .map(
+              (po) => `<tr>
+                <td>${po.payout_id}</td>
+                <td>${po.beneficiary_name}</td>
+                <td>${po.account_number} / ${po.ifsc}</td>
+                <td>${po.amount}</td>
+                <td>${po.fee}</td>
+                <td><span class="status-pill ok">${po.status}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="6">No payout orders found.</td></tr>`;
+
+      // Withdrawal rows
+      document.getElementById("withdrawalTableBody").innerHTML = withdrawals.length
+        ? withdrawals
+            .map(
+              (w) => `<tr>
+                <td>${w.id}</td>
+                <td>${w.amount}</td>
+                <td>${w.account_number}</td>
+                <td>${w.ifsc}</td>
+                <td><span class="status-pill warn">${w.status}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="5">No withdrawals found.</td></tr>`;
+
+      // Settlement rows
+      document.getElementById("settlementTableBody").innerHTML = withdrawals.length
+        ? withdrawals
+            .map(
+              (w) => `<tr>
+                <td>${w.id}</td>
+                <td>SETTLEMENT</td>
+                <td>${w.amount}</td>
+                <td>${w.amount}</td>
+                <td><span class="status-pill">${w.status}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="5">No settlement records found.</td></tr>`;
+
+      // Fund ledger rows
+      document.getElementById("fundTableBody").innerHTML = transactions.length
+        ? transactions
+            .map(
+              (t) => `<tr>
+                <td>${t.id}</td>
+                <td>${t.type}</td>
+                <td>${t.amount}</td>
+                <td>${t.fee}</td>
+                <td>${t.net_amount}</td>
+                <td><span class="status-pill">${t.status}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="6">No fund records found.</td></tr>`;
     }
 
-    async function loadMerchantData() {
-      const meRes = await apiFetch("/api/merchant/me");
-      const m = meRes.data;
-
-      document.getElementById("mName").textContent = m.name;
-      document.getElementById("mMeta").textContent = `${m.id} • ${m.email} • ${m.status}`;
-      document.getElementById("mBalance").textContent = `₹${Number(m.balance).toFixed(2)}`;
-      document.getElementById("mRates").textContent = `Pay-in ${m.payinRatePct}% | Payout ${m.payoutRatePct}% + ₹${m.payoutFlatFee}`;
-      document.getElementById("mApiKey").value = m.apiKey;
-      document.getElementById("webhookInput").value = m.webhookUrl || "";
-      updateApiSample(m.apiKey);
-
-      const txRes = await apiFetch("/api/merchant/transactions");
-      const txns = txRes.data.transactions || [];
-      const txList = document.getElementById("txList");
-
-      if (!txns.length) {
-        txList.innerHTML = `<div class="sub">No transactions recorded yet.</div>`;
-        return;
-      }
-
-      txList.innerHTML = txns
-        .map(
-          (t) => `
-          <div class="tx-item">
-            <div class="tx-top">
-              <span>${t.type} • ₹${t.amount}</span>
-              <span>${t.status}</span>
-            </div>
-            <div class="sub" style="margin: 0;">
-              ID: ${t.id} | Ref: ${t.reference_id || "—"} | Fee: ₹${t.fee} | Net/Debit: ₹${t.net_amount}
-            </div>
-          </div>`
-        )
-        .join("");
+    async function loadPortalData() {
+      const meRes = await api("/api/merchant/me");
+      currentMerchant = meRes.data;
+      const txRes = await api("/api/merchant/transactions");
+      currentTxData = txRes.data || { transactions: [], withdrawals: [], payouts: [] };
+      renderDashboard();
     }
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearAlerts();
+      loginAlert.classList.add("hidden");
       try {
-        const res = await apiFetch("/api/auth/login", {
+        const res = await api("/api/auth/login", {
           method: "POST",
           body: JSON.stringify({
             role: "merchant",
@@ -417,54 +1046,50 @@
           }),
         });
         localStorage.setItem(TOKEN_KEY, res.data.token);
-        loginCard.classList.add("hidden");
-        dashboard.classList.remove("hidden");
-        await loadMerchantData();
-        showOk("Logged in to Merchant Portal.");
+        loginView.classList.add("hidden");
+        portalView.classList.remove("hidden");
+        await loadPortalData();
+        setActivePage("home");
       } catch (err) {
-        showErr(err.message);
+        showLoginError(err.message);
       }
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
       localStorage.removeItem(TOKEN_KEY);
-      dashboard.classList.add("hidden");
-      loginCard.classList.remove("hidden");
-      showOk("Logged out.");
+      portalView.classList.add("hidden");
+      loginView.classList.remove("hidden");
     });
 
-    document.getElementById("copyKeyBtn").addEventListener("click", async () => {
+    document.getElementById("createPayinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
       try {
-        await navigator.clipboard.writeText(document.getElementById("mApiKey").value);
-        showOk("API key copied.");
-      } catch {
-        showErr("Could not copy API key automatically.");
-      }
-    });
-
-    document.getElementById("saveWebhookBtn").addEventListener("click", async () => {
-      clearAlerts();
-      try {
-        await apiFetch("/api/merchant/webhook", {
-          method: "PUT",
-          body: JSON.stringify({ webhook_url: document.getElementById("webhookInput").value.trim() }),
+        const res = await api("/api/h2h/create-order", {
+          method: "POST",
+          headers: currentMerchant && currentMerchant.apiKey ? { "x-api-key": currentMerchant.apiKey } : {},
+          body: JSON.stringify({
+            amount: document.getElementById("payinAmount").value.trim(),
+            merchant_order_id: document.getElementById("payinOrderNo").value.trim(),
+            note: document.getElementById("payinNote").value.trim(),
+          }),
         });
-        showOk("Webhook URL saved.");
+        const box = document.getElementById("payinDeeplinkBox");
+        box.textContent = `Order ID: ${res.data.order_id}\nUPI Deeplink: ${res.data.deeplink}`;
+        box.classList.remove("hidden");
+        showNotice(`Created order ${res.data.order_id}`);
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     });
 
     document.getElementById("payoutForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearAlerts();
       try {
-        const apiKey = document.getElementById("mApiKey").value;
-        const res = await apiFetch("/api/v1/payouts", {
+        const res = await api("/api/v1/payouts", {
           method: "POST",
-          headers: { "x-api-key": apiKey },
+          headers: currentMerchant && currentMerchant.apiKey ? { "x-api-key": currentMerchant.apiKey } : {},
           body: JSON.stringify({
-            beneficiary_name: document.getElementById("poBeneficiary").value.trim(),
+            beneficiary_name: document.getElementById("poName").value.trim(),
             account_number: document.getElementById("poAccount").value.trim(),
             ifsc: document.getElementById("poIfsc").value.trim().toUpperCase(),
             amount: document.getElementById("poAmount").value.trim(),
@@ -472,18 +1097,17 @@
             reference_id: document.getElementById("poRef").value.trim() || undefined,
           }),
         });
-        await loadMerchantData();
-        showOk(`Payout ${res.data.payout_id} initiated (₹${res.data.amount}, debited ₹${res.data.total_debited}).`);
+        await loadPortalData();
+        showNotice(`Payout ${res.data.payout_id} created.`);
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     });
 
     document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearAlerts();
       try {
-        const res = await apiFetch("/api/merchant/withdrawals", {
+        const res = await api("/api/merchant/withdrawals", {
           method: "POST",
           body: JSON.stringify({
             amount: document.getElementById("wdAmount").value.trim(),
@@ -493,29 +1117,49 @@
             ifsc: document.getElementById("wdIfsc").value.trim().toUpperCase(),
           }),
         });
-        await loadMerchantData();
-        showOk(`Withdrawal ${res.data.id} submitted for ₹${res.data.amount}.`);
+        await loadPortalData();
+        showNotice(`Withdrawal ${res.data.id} submitted.`);
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     });
 
-    document.getElementById("refreshTxBtn").addEventListener("click", async () => {
-      clearAlerts();
+    document.getElementById("webhookForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
       try {
-        await loadMerchantData();
-        showOk("Transactions refreshed.");
+        await api("/api/merchant/webhook", {
+          method: "PUT",
+          body: JSON.stringify({ webhook_url: document.getElementById("webhookUrl").value.trim() }),
+        });
+        await loadPortalData();
+        showNotice("Webhook URL updated.");
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
+      }
+    });
+
+    document.getElementById("copyApiKeyBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById("apiKeyField").value);
+        showNotice("API Key copied.");
+      } catch {
+        showNotice("Could not copy API Key.", true);
       }
     });
 
     (async () => {
       if (getToken()) {
         try {
-          loginCard.classList.add("hidden");
-          dashboard.classList.remove("hidden");
-          await loadMerchantData();
+          loginView.classList.add("hidden");
+          portalView.classList.remove("hidden");
+          await loadPortalData();
         } catch {
-          localStorage.removeItem(TOKEN_KEY
-  
+          localStorage.removeItem(TOKEN_KEY);
+          portalView.classList.add("hidden");
+          loginView.classList.remove("hidden");
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
