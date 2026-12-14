@@ -146,11 +146,6 @@
       background: #f9fafb;
     }
 
-    .btn-success {
-      background: var(--success);
-      color: #fff;
-    }
-
     .alert {
       padding: 10px 12px;
       border-radius: 6px;
@@ -602,7 +597,7 @@
           </div>
         </section>
 
-        <!-- PAYIN ORDERS -->
+        <!-- PAYIN ORDERS (Automatic API/Webhook Flow) -->
         <section id="page-payin-orders" class="page hidden">
           <div class="panel">
             <div class="filter-grid">
@@ -692,31 +687,9 @@
               <input id="piGotoInput" type="number" min="1" value="1" />
             </div>
           </div>
-
-          <div class="panel">
-            <div class="panel-title">Create Test Payin Order</div>
-            <form id="createPayinForm" class="form-grid">
-              <div>
-                <label for="payinAmount">Amount (INR)</label>
-                <input id="payinAmount" type="number" step="0.01" min="1" value="100.00" required />
-              </div>
-              <div>
-                <label for="payinOrderNo">Merchant Order No</label>
-                <input id="payinOrderNo" type="text" placeholder="ORD_1001" required />
-              </div>
-              <div>
-                <label for="payinNote">Note / Description</label>
-                <input id="payinNote" type="text" value="NovaPay Checkout" />
-              </div>
-              <div style="display:flex; align-items:flex-end;">
-                <button type="submit" class="btn btn-primary btn-full">Create Order &amp; Deeplink</button>
-              </div>
-            </form>
-            <div id="payinDeeplinkBox" class="mono-box hidden" style="margin-top:8px;"></div>
-          </div>
         </section>
 
-        <!-- PAYOUT ORDERS -->
+        <!-- PAYOUT ORDERS (Automatic API/Webhook Flow) -->
         <section id="page-payout-orders" class="page hidden">
           <div class="panel">
             <div class="filter-grid">
@@ -812,43 +785,6 @@
               <span>Go to</span>
               <input id="poGotoInput" type="number" min="1" value="1" />
             </div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-title">Create Bank Payout (Account + IFSC)</div>
-            <form id="payoutForm" class="form-grid">
-              <div>
-                <label for="poName">Beneficiary Name</label>
-                <input id="poName" type="text" placeholder="Beneficiary Name" required />
-              </div>
-              <div>
-                <label for="poAccount">Bank Account Number</label>
-                <input id="poAccount" type="text" placeholder="Account Number" required />
-              </div>
-              <div>
-                <label for="poIfsc">IFSC Code</label>
-                <input id="poIfsc" type="text" maxlength="11" placeholder="HDFC0001234" required />
-              </div>
-              <div>
-                <label for="poAmount">Amount (INR)</label>
-                <input id="poAmount" type="number" step="0.01" min="1" value="500.00" required />
-              </div>
-              <div>
-                <label for="poMode">Transfer Mode</label>
-                <select id="poMode">
-                  <option value="IMPS">IMPS</option>
-                  <option value="NEFT">NEFT</option>
-                  <option value="RTGS">RTGS</option>
-                </select>
-              </div>
-              <div>
-                <label for="poRef">Reference ID (Optional)</label>
-                <input id="poRef" type="text" placeholder="REF_001" />
-              </div>
-              <div style="grid-column: 1 / -1;">
-                <button type="submit" class="btn btn-success">Submit Payout Order</button>
-              </div>
-            </form>
           </div>
         </section>
 
@@ -984,12 +920,12 @@
         <!-- API KEYS -->
         <section id="page-api-keys" class="page hidden">
           <div class="panel">
-            <div class="panel-title">API Keys &amp; Integration</div>
+            <div class="panel-title">API Keys &amp; Automatic Order Integration</div>
             <label for="apiKeyField">Merchant API Key (x-api-key)</label>
             <input id="apiKeyField" type="text" readonly />
             <button type="button" class="btn btn-outline" id="copyApiKeyBtn" style="margin-bottom:14px;">Copy API Key</button>
 
-            <label>Payout API Request Example (POST /api/v1/payouts)</label>
+            <label>Automatic Payout API Example (POST /api/v1/payouts)</label>
             <div id="apiSnippetBox" class="mono-box"></div>
           </div>
         </section>
@@ -1436,49 +1372,6 @@
       localStorage.removeItem(TOKEN_KEY);
       portalView.classList.add("hidden");
       loginView.classList.remove("hidden");
-    });
-
-    document.getElementById("createPayinForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        const res = await api("/api/h2h/create-order", {
-          method: "POST",
-          headers: currentMerchant && currentMerchant.apiKey ? { "x-api-key": currentMerchant.apiKey } : {},
-          body: JSON.stringify({
-            amount: document.getElementById("payinAmount").value.trim(),
-            merchant_order_id: document.getElementById("payinOrderNo").value.trim(),
-            note: document.getElementById("payinNote").value.trim(),
-          }),
-        });
-        const box = document.getElementById("payinDeeplinkBox");
-        box.textContent = `Order ID: ${res.data.order_id}\nUPI Deeplink: ${res.data.deeplink}`;
-        box.classList.remove("hidden");
-        showNotice(`Created order ${res.data.order_id}`);
-      } catch (err) {
-        showNotice(err.message, true);
-      }
-    });
-
-    document.getElementById("payoutForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        const res = await api("/api/v1/payouts", {
-          method: "POST",
-          headers: currentMerchant && currentMerchant.apiKey ? { "x-api-key": currentMerchant.apiKey } : {},
-          body: JSON.stringify({
-            beneficiary_name: document.getElementById("poName").value.trim(),
-            account_number: document.getElementById("poAccount").value.trim(),
-            ifsc: document.getElementById("poIfsc").value.trim().toUpperCase(),
-            amount: document.getElementById("poAmount").value.trim(),
-            mode: document.getElementById("poMode").value,
-            reference_id: document.getElementById("poRef").value.trim() || undefined,
-          }),
-        });
-        await loadPortalData();
-        showNotice(`Payout ${res.data.payout_id} created.`);
-      } catch (err) {
-        showNotice(err.message, true);
-      }
     });
 
     document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
