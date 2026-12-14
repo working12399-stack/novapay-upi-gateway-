@@ -26,9 +26,9 @@ function signPayload(payload, secret) {
   return crypto.createHmac("sha256", secret).update(canonical).digest("hex");
 }
 
-function buildUpiIntent(amount, orderId, note) {
+function buildUpiIntent(amount, orderId, note, vpaOverride) {
   const params = new URLSearchParams({
-    pa: UPI_VPA,
+    pa: (vpaOverride || UPI_VPA).trim(),
     pn: PAYEE_NAME,
     am: Number(amount).toFixed(2),
     cu: "INR",
@@ -63,123 +63,18 @@ async function sendWebhook(order) {
   }
 }
 
-app.get("/", (req, res) => {
-  res.json({
-    code: 200,
-    service: "NovaPay Gateway",
-    status: "running",
-  });
-});
-
-// Create deposit order & return hosted checkout URL
-app.post("/api/h2h/create-order", (req, res) => {
-  const amount = Number(req.body.amount);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ code: 400, message: "Invalid amount" });
-  }
-
-  const orderId = `NP${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
-  const merchantOrderId = req.body.merchant_order_id || orderId;
-  const note = req.body.note || `Order ${orderId}`;
-  const upiIntent = buildUpiIntent(amount, orderId, note);
-  const checkoutUrl = `${PUBLIC_BASE_URL}/pay?order_id=${encodeURIComponent(orderId)}`;
-
-  const order = {
-    order_id: orderId,
-    merchant_order_id: merchantOrderId,
-    amount: amount.toFixed(2),
-    note,
-    upi_vpa: UPI_VPA,
-    upi_intent: upiIntent,
-    checkout_url: checkoutUrl,
-    notify_url: req.body.notify_url || "",
-    status: "PENDING",
-    utr: "",
-  };
-
-  orders.set(orderId, order);
-
-  return res.json({
-    code: 200,
-    message: "OK",
-    data: {
-      order_id: order.order_id,
-      merchant_order_id: order.merchant_order_id,
-      amount: order.amount,
-      status: order.status,
-      deeplink: checkoutUrl,
-      checkout_url: checkoutUrl,
-      upi_intent: upiIntent,
-    },
-  });
-});
-
-// Confirm payment & trigger webhook
-app.post("/api/h2h/confirm", async (req, res) => {
-  const { order_id, utr } = req.body || {};
-  const order = orders.get(order_id);
-  if (!order) {
-    return res.status(404).json({ code: 404, message: "Order not found" });
-  }
-
-  order.status = "PAID";
-  order.utr = (utr || `UTR${Date.now()}`).trim();
-  await sendWebhook(order);
-
-  return res.json({
-    code: 200,
-    message: "Payment confirmed",
-    data: {
-      order_id: order.order_id,
-      merchant_order_id: order.merchant_order_id,
-      amount: order.amount,
-      status: order.status,
-      utr: order.utr,
-    },
-  });
-});
-
-// Payout endpoint for test game / merchant withdrawals
-app.post("/api/v1/payouts", (req, res) => {
-  const { beneficiary_name, account_number, ifsc, amount, mode, reference_id } = req.body || {};
-  const amt = Number(amount);
-
-  if (!beneficiary_name || !account_number || !ifsc || !Number.isFinite(amt) || amt <= 0) {
-    return res.status(400).json({ code: 400, message: "Missing or invalid payout fields" });
-  }
-
-  const payoutId = `PO${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
-  const payout = {
-    payout_id: payoutId,
-    reference_id: reference_id || payoutId,
-    beneficiary_name,
-    account_number,
-    ifsc: String(ifsc).toUpperCase(),
-    amount: amt.toFixed(2),
-    mode: mode || "IMPS",
-    status: "PROCESSING",
-  };
-
-  payouts.set(payoutId, payout);
-
-  return res.json({
-    code: 200,
-    message: "Payout initiated",
-    data: payout,
-  });
-});
-
-// Hosted checkout page
-app.get("/pay", (req, res) => {
+function renderCheckoutPage(req, res) {
   const orderId = String(req.query.order_id || "");
   const fallbackAmount = Number(req.query.amount || 0);
-  const order = orders.get(orderId) || {
-    order_id: orderId || "UNKNOWN",
+  const existing = orders.get(orderId);
+
+  const order = existing || {
+    order_id: orderId || `NP${Date.now()}`,
     merchant_order_id: String(req.query.merchant_order_id || ""),
-    amount: fallbackAmount > 0 ? fallbackAmount.toFixed(2) : "0.00",
+    amount: fallbackAmount > 0 ? fallbackAmount.toFixed(2) : "100.00",
     upi_vpa: UPI_VPA,
     upi_intent: buildUpiIntent(
-      fallbackAmount > 0 ? fallbackAmount : 1,
+      fallbackAmount > 0 ? fallbackAmount : 100,
       orderId || "ORDER",
       "NovaPay Checkout"
     ),
@@ -187,9 +82,14 @@ app.get("/pay", (req, res) => {
     utr: "",
   };
 
+  if (!existing && orderId) {
+    orders.set(order.order_id, order);
+  }
+
   const safeUpi = JSON.stringify(order.upi_intent);
   const safeOrderId = JSON.stringify(order.order_id);
 
+  res.set("Cache-Control", "no-store");
   res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -274,7 +174,123 @@ app.get("/pay", (req, res) => {
   </script>
 </body>
 </html>`);
+}
+
+app.get("/", (req, res) => {
+  if (req.query.order_id || req.query.amount) {
+    return renderCheckoutPage(req, res);
+  }
+  res.json({
+    code: 200,
+    service: "NovaPay Gateway",
+    status: "running",
+  });
 });
+
+app.get("/api/h2h/order/:order_id", (req, res) => {
+  const order = orders.get(req.params.order_id);
+  if (!order) {
+    return res.status(404).json({ code: 404, message: "Order not found" });
+  }
+  return res.json({ code: 200, data: order });
+});
+
+app.post("/api/h2h/create-order", (req, res) => {
+  const amount = Number(req.body.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ code: 400, message: "Invalid amount" });
+  }
+
+  const orderId = `NP${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
+  const merchantOrderId = req.body.merchant_order_id || orderId;
+  const note = req.body.note || `Order ${orderId}`;
+  const upiIntent = buildUpiIntent(amount, orderId, note, req.body.upi_id);
+  const checkoutUrl = `${PUBLIC_BASE_URL}/pay?order_id=${encodeURIComponent(orderId)}`;
+
+  const order = {
+    order_id: orderId,
+    merchant_order_id: merchantOrderId,
+    amount: amount.toFixed(2),
+    note,
+    upi_vpa: (req.body.upi_id || UPI_VPA).trim(),
+    upi_intent: upiIntent,
+    checkout_url: checkoutUrl,
+    notify_url: req.body.notify_url || "",
+    status: "PENDING",
+    utr: "",
+  };
+
+  orders.set(orderId, order);
+
+  return res.json({
+    code: 200,
+    message: "OK",
+    data: {
+      order_id: order.order_id,
+      merchant_order_id: order.merchant_order_id,
+      amount: order.amount,
+      status: order.status,
+      deeplink: checkoutUrl,
+      checkout_url: checkoutUrl,
+      upi_intent: upiIntent,
+    },
+  });
+});
+
+app.post("/api/h2h/confirm", async (req, res) => {
+  const { order_id, utr } = req.body || {};
+  const order = orders.get(order_id);
+  if (!order) {
+    return res.status(404).json({ code: 404, message: "Order not found" });
+  }
+
+  order.status = "PAID";
+  order.utr = (utr || `UTR${Date.now()}`).trim();
+  await sendWebhook(order);
+
+  return res.json({
+    code: 200,
+    message: "Payment confirmed",
+    data: {
+      order_id: order.order_id,
+      merchant_order_id: order.merchant_order_id,
+      amount: order.amount,
+      status: order.status,
+      utr: order.utr,
+    },
+  });
+});
+
+app.post("/api/v1/payouts", (req, res) => {
+  const { beneficiary_name, account_number, ifsc, amount, mode, reference_id } = req.body || {};
+  const amt = Number(amount);
+
+  if (!beneficiary_name || !account_number || !ifsc || !Number.isFinite(amt) || amt <= 0) {
+    return res.status(400).json({ code: 400, message: "Missing or invalid payout fields" });
+  }
+
+  const payoutId = `PO${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
+  const payout = {
+    payout_id: payoutId,
+    reference_id: reference_id || payoutId,
+    beneficiary_name,
+    account_number,
+    ifsc: String(ifsc).toUpperCase(),
+    amount: amt.toFixed(2),
+    mode: mode || "IMPS",
+    status: "PROCESSING",
+  };
+
+  payouts.set(payoutId, payout);
+
+  return res.json({
+    code: 200,
+    message: "Payout initiated",
+    data: payout,
+  });
+});
+
+app.get("/pay", renderCheckoutPage);
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`NovaPay listening on ${PORT}`);
