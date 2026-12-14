@@ -96,10 +96,9 @@ function renderCheckoutPage(req, res) {
   const existing = orderId ? orders.get(orderId) : null;
 
   const resolvedOrderId = orderId || `NP${Date.now()}`;
-  const resolvedAmount =
-    existing
-      ? existing.amount
-      : fallbackAmount > 0
+  const resolvedAmount = existing
+    ? existing.amount
+    : fallbackAmount > 0
       ? fallbackAmount.toFixed(2)
       : "100.00";
   const resolvedVpa = existing ? existing.upi_vpa : UPI_VPA;
@@ -193,21 +192,48 @@ function renderCheckoutPage(req, res) {
     });
 
     document.getElementById("confirmPayBtn").addEventListener("click", async () => {
-      const utr = document.getElementById("utrInput").value.trim();
-      const r = await fetch("/api/h2h/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ order_id: orderId, utr })
-      });
-      const data = await r.json();
+      const btn = document.getElementById("confirmPayBtn");
       const msgEl = document.getElementById("msg");
+      const utr = document.getElementById("utrInput").value.trim();
+
       msgEl.style.display = "block";
-      if (!r.ok || data.code !== 200) {
-        msgEl.textContent = "Error: " + (data.message || "Could not confirm");
+      if (!utr) {
+        msgEl.textContent = "Please enter a UTR number first.";
         return;
       }
-      document.getElementById("st").textContent = "PAID";
-      msgEl.textContent = "Confirmed with UTR " + data.data.utr + ". Webhook sent if configured.";
+
+      btn.disabled = true;
+      msgEl.textContent = "Confirming payment...";
+
+      try {
+        const r = await fetch("/api/h2h/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: orderId, utr }),
+        });
+
+        const text = await r.text();
+        let data = {};
+        try {
+          data = JSON.parse(text);
+        } catch {
+          throw new Error(text || \`HTTP \${r.status}\`);
+        }
+
+        if (!r.ok || data.code !== 200) {
+          msgEl.textContent = "Error: " + (data.message || \`HTTP \${r.status}\`);
+          return;
+        }
+
+        document.getElementById("st").textContent = "PAID";
+        msgEl.textContent =
+          "Confirmed with UTR " + data.data.utr + ". Webhook sent if configured.";
+      } catch (err) {
+        msgEl.textContent =
+          "Request failed: " + (err && err.message ? err.message : "Network error");
+      } finally {
+        btn.disabled = false;
+      }
     });
   </script>
 </body>
