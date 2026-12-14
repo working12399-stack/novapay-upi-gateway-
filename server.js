@@ -158,7 +158,7 @@ function renderCheckoutPage(req, res) {
 
     <canvas id="qrCanvas"></canvas>
     <div class="warn">Do not save QR codes for repeated payments, or the funds may not be credited.</div>
-    <button type="button" class="sec-btn" id="dlQrBtn">Save QR</button>
+    <button type="button" class="sec-btn" id="dlQrBtn" onclick="downloadQr()">Save QR</button>
 
     <div style="text-align:left; font-weight:700; margin:12px 0 8px;">Choose a payment method to pay</div>
     <a class="app-btn" id="paytmLink" href="#"><span>Paytm</span><span>↗</span></a>
@@ -166,7 +166,7 @@ function renderCheckoutPage(req, res) {
     <a class="app-btn" id="anyUpiLink" href="#"><span>UPI App (GPay / BHIM / Any)</span><span>↗</span></a>
 
     <input type="text" id="utrInput" placeholder="Enter 12-digit UTR after payment" value="${escapeHtml(order.utr || "")}" />
-    <button type="button" class="pay-btn" id="confirmPayBtn">Confirm Payment &amp; Notify</button>
+    <button type="button" class="pay-btn" id="confirmPayBtn" onclick="handleConfirmClick()">Confirm Payment &amp; Notify</button>
 
     <div id="msg" class="status" style="display:none;"></div>
   </div>
@@ -175,35 +175,56 @@ function renderCheckoutPage(req, res) {
     const upiIntent = ${safeUpi};
     const orderId = ${safeOrderId};
 
-    if (window.QRCode && upiIntent) {
-      QRCode.toCanvas(document.getElementById("qrCanvas"), upiIntent, { width: 190 }, function () {});
+    function showBox(text) {
+      const msgEl = document.getElementById("msg");
+      if (msgEl) {
+        msgEl.style.display = "block";
+        msgEl.textContent = text;
+      }
+    }
+
+    window.addEventListener("error", function (e) {
+      showBox("JS Error: " + (e.message || "Unknown script error"));
+    });
+
+    window.addEventListener("unhandledrejection", function (e) {
+      const reason = e.reason && e.reason.message ? e.reason.message : String(e.reason || "Promise error");
+      showBox("Promise Error: " + reason);
+    });
+
+    try {
+      if (window.QRCode && upiIntent) {
+        QRCode.toCanvas(document.getElementById("qrCanvas"), upiIntent, { width: 190 }, function (err) {
+          if (err) showBox("QR Error: " + err.message);
+        });
+      }
+    } catch (e) {
+      showBox("QR Init Error: " + e.message);
     }
 
     document.getElementById("anyUpiLink").href = upiIntent;
     document.getElementById("paytmLink").href = upiIntent.replace(/^upi:\/\//i, "paytmmp://");
     document.getElementById("phonepeLink").href = upiIntent.replace(/^upi:\/\//i, "phonepe://");
 
-    document.getElementById("dlQrBtn").addEventListener("click", () => {
+    function downloadQr() {
       const canvas = document.getElementById("qrCanvas");
       const a = document.createElement("a");
       a.download = orderId + "-qr.png";
       a.href = canvas.toDataURL("image/png");
       a.click();
-    });
+    }
 
-    document.getElementById("confirmPayBtn").addEventListener("click", async () => {
+    async function handleConfirmClick() {
       const btn = document.getElementById("confirmPayBtn");
-      const msgEl = document.getElementById("msg");
-      const utr = document.getElementById("utrInput").value.trim();
+      const utr = (document.getElementById("utrInput").value || "").trim();
 
-      msgEl.style.display = "block";
       if (!utr) {
-        msgEl.textContent = "Please enter a UTR number first.";
+        showBox("Please enter a UTR number first.");
         return;
       }
 
       btn.disabled = true;
-      msgEl.textContent = "Confirming payment...";
+      showBox("Sending confirmation for " + orderId + "...");
 
       try {
         const r = await fetch("/api/h2h/confirm", {
@@ -221,20 +242,18 @@ function renderCheckoutPage(req, res) {
         }
 
         if (!r.ok || data.code !== 200) {
-          msgEl.textContent = "Error: " + (data.message || \`HTTP \${r.status}\`);
+          showBox("Error: " + (data.message || \`HTTP \${r.status}\`));
           return;
         }
 
         document.getElementById("st").textContent = "PAID";
-        msgEl.textContent =
-          "Confirmed with UTR " + data.data.utr + ". Webhook sent if configured.";
+        showBox("Confirmed with UTR " + data.data.utr + ". Webhook sent if configured.");
       } catch (err) {
-        msgEl.textContent =
-          "Request failed: " + (err && err.message ? err.message : "Network error");
+        showBox("Request failed: " + (err && err.message ? err.message : "Network error"));
       } finally {
         btn.disabled = false;
       }
-    });
+    }
   </script>
 </body>
 </html>`);
