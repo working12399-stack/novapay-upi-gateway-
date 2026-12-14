@@ -89,7 +89,28 @@ async function sendWebhook(order) {
   }
 }
 
-function renderCheckoutPage(req, res) {
+async function confirmOrderById(orderId, utr) {
+  const order = orders.get(orderId);
+  if (!order) {
+    return { ok: false, statusCode: 404, message: "Order not found" };
+  }
+  order.status = "PAID";
+  order.utr = (utr || `UTR${Date.now()}`).trim();
+  await sendWebhook(order);
+  return {
+    ok: true,
+    statusCode: 200,
+    data: {
+      order_id: order.order_id,
+      merchant_order_id: order.merchant_order_id,
+      amount: order.amount,
+      status: order.status,
+      utr: order.utr,
+    },
+  };
+}
+
+function renderCheckoutPage(req, res, flashMessage = "") {
   const baseUrl = getBaseUrl(req);
   const orderId = String(req.query.order_id || "").trim();
   const fallbackAmount = Number(req.query.amount || 0);
@@ -165,10 +186,13 @@ function renderCheckoutPage(req, res) {
     <a class="app-btn" id="phonepeLink" href="#"><span>PhonePe</span><span>↗</span></a>
     <a class="app-btn" id="anyUpiLink" href="#"><span>UPI App (GPay / BHIM / Any)</span><span>↗</span></a>
 
-    <input type="text" id="utrInput" placeholder="Enter 12-digit UTR after payment" value="${escapeHtml(order.utr || "")}" />
-    <button type="button" class="pay-btn" id="confirmPayBtn" onclick="handleConfirmClick()">Confirm Payment &amp; Notify</button>
+    <form id="confirmForm" method="POST" action="/api/h2h/confirm-form">
+      <input type="hidden" name="order_id" value="${escapeHtml(order.order_id)}" />
+      <input type="text" id="utrInput" name="utr" placeholder="Enter 12-digit UTR after payment" value="${escapeHtml(order.utr || "")}" required />
+      <button type="submit" class="pay-btn" id="confirmPayBtn">Confirm Payment &amp; Notify</button>
+    </form>
 
-    <div id="msg" class="status" style="display:none;"></div>
+    <div id="msg" class="status" style="display:${flashMessage ? "block" : "none"};">${escapeHtml(flashMessage)}</div>
   </div>
 
   <script>
@@ -187,20 +211,11 @@ function renderCheckoutPage(req, res) {
       showBox("JS Error: " + (e.message || "Unknown script error"));
     });
 
-    window.addEventListener("unhandledrejection", function (e) {
-      const reason = e.reason && e.reason.message ? e.reason.message : String(e.reason || "Promise error");
-      showBox("Promise Error: " + reason);
-    });
-
     try {
       if (window.QRCode && upiIntent) {
-        QRCode.toCanvas(document.getElementById("qrCanvas"), upiIntent, { width: 190 }, function (err) {
-          if (err) showBox("QR Error: " + err.message);
-        });
+        QRCode.toCanvas(document.getElementById("qrCanvas"), upiIntent, { width: 190 }, function () {});
       }
-    } catch (e) {
-      showBox("QR Init Error: " + e.message);
-    }
+    } catch (e) {}
 
     document.getElementById("anyUpiLink").href = upiIntent;
     document.getElementById("paytmLink").href = upiIntent.replace(/^upi:\/\//i, "paytmmp://");
@@ -214,46 +229,41 @@ function renderCheckoutPage(req, res) {
       a.click();
     }
 
-    async function handleConfirmClick() {
-      const btn = document.getElementById("confirmPayBtn");
+    document.getElementById("confirmForm").addEventListener("submit", async function (e) {
       const utr = (document.getElementById("utrInput").value || "").trim();
-
       if (!utr) {
+        e.preventDefault();
         showBox("Please enter a UTR number first.");
         return;
       }
 
-      btn.disabled = true;
-      showBox("Sending confirmation for " + orderId + "...");
-
-      try {
-        const r = await fetch("/api/h2h/confirm", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ order_id: orderId, utr }),
-        });
-
-        const text = await r.text();
-        let data = {};
+      // Use fetch when available, and fall back to normal form POST if fetch fails
+      if (typeof window.fetch === "function") {
+        e.preventDefault();
+        const btn = document.getElementById("confirmPayBtn");
+        btn.disabled = true;
+        showBox("Confirming payment...");
         try {
-          data = JSON.parse(text);
-        } catch {
-          throw new Error(text || \`HTTP \${r.status}\`);
+          const r = await fetch("/api/h2h/confirm", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ order_id: orderId, utr }),
+          });
+          const data = await r.json();
+          if (!r.ok || data.code !== 200) {
+            showBox("Error: " + (data.message || "Could not confirm"));
+            return;
+          }
+          document.getElementById("st").textContent = "PAID";
+          showBox("Confirmed with UTR " + data.data.utr + ". Webhook sent if configured.");
+        } catch (err) {
+          // Fallback to standard form submit
+          document.getElementById("confirmForm").submit();
+        } finally {
+          btn.disabled = false;
         }
-
-        if (!r.ok || data.code !== 200) {
-          showBox("Error: " + (data.message || \`HTTP \${r.status}\`));
-          return;
-        }
-
-        document.getElementById("st").textContent = "PAID";
-        showBox("Confirmed with UTR " + data.data.utr + ". Webhook sent if configured.");
-      } catch (err) {
-        showBox("Request failed: " + (err && err.message ? err.message : "Network error"));
-      } finally {
-        btn.disabled = false;
       }
-    }
+    });
   </script>
 </body>
 </html>`);
@@ -270,7 +280,7 @@ app.get("/", (req, res) => {
   });
 });
 
-app.get("/pay", renderCheckoutPage);
+app.get("/pay", (req, res) => renderCheckoutPage(req, res));
 
 app.get("/api/h2h/order/:order_id", (req, res) => {
   const order = orders.get(req.params.order_id);
@@ -326,26 +336,30 @@ app.post("/api/h2h/create-order", (req, res) => {
 
 app.post("/api/h2h/confirm", async (req, res) => {
   const { order_id, utr } = req.body || {};
-  const order = orders.get(order_id);
-  if (!order) {
-    return res.status(404).json({ code: 404, message: "Order not found" });
+  const result = await confirmOrderById(order_id, utr);
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ code: result.statusCode, message: result.message });
   }
-
-  order.status = "PAID";
-  order.utr = (utr || `UTR${Date.now()}`).trim();
-  await sendWebhook(order);
-
   return res.json({
     code: 200,
     message: "Payment confirmed",
-    data: {
-      order_id: order.order_id,
-      merchant_order_id: order.merchant_order_id,
-      amount: order.amount,
-      status: order.status,
-      utr: order.utr,
-    },
+    data: result.data,
   });
+});
+
+app.post("/api/h2h/confirm-form", async (req, res) => {
+  const orderId = String(req.body.order_id || "").trim();
+  const utr = String(req.body.utr || "").trim();
+  const result = await confirmOrderById(orderId, utr);
+  req.query.order_id = orderId;
+  if (!result.ok) {
+    return renderCheckoutPage(req, res, "Error: " + result.message);
+  }
+  return renderCheckoutPage(
+    req,
+    res,
+    `Confirmed with UTR ${result.data.utr}. Webhook sent if configured.`
+  );
 });
 
 app.post("/api/v1/payouts", (req, res) => {
