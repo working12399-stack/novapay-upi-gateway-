@@ -3,134 +3,350 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NovaPay — Admin Control Panel</title>
+  <title>NovaPay Admin Portal</title>
   <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --sidebar-bg: #ffffff;
+      --border: #e5e7eb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #059669;
+      --danger: #dc2626;
+      --warning: #d97706;
+    }
+
     * {
       box-sizing: border-box;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
     }
+
     body {
       margin: 0;
-      padding: 16px;
-      background: #f3f5f9;
-      color: #101828;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
     }
-    .container {
-      max-width: 760px;
-      margin: 0 auto;
+
+    .hidden {
+      display: none !important;
     }
-    .topbar {
+
+    /* Login Screen */
+    .login-wrap {
+      min-height: 100vh;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 14px;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
     }
-    .topbar a {
-      font-size: 13px;
-      color: #1d4ed8;
-      text-decoration: none;
-      font-weight: 600;
+
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
     }
-    .card {
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 16px;
-      border: 1px solid #e4e7ec;
-      box-shadow: 0 2px 8px rgba(16, 24, 40, 0.05);
-    }
-    h1 {
-      font-size: 20px;
-      margin: 0 0 4px;
-    }
-    h2 {
-      font-size: 16px;
-      margin: 0 0 10px;
-    }
-    h3 {
-      font-size: 14px;
-      margin: 12px 0 8px;
-      color: #344054;
-    }
-    .sub {
-      font-size: 13px;
-      color: #667085;
-      margin: 0 0 14px;
-    }
-    .grid2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+
+    .brand {
+      display: flex;
+      align-items: center;
       gap: 10px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 6px;
     }
+
+    .brand-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      background: #111827;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+    }
+
+    .login-sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+
     label {
       display: block;
       font-size: 12px;
       font-weight: 600;
-      color: #344054;
-      margin-bottom: 4px;
+      color: #374151;
+      margin-bottom: 5px;
     }
-    input, select {
+
+    input, select, textarea {
       width: 100%;
-      padding: 9px 11px;
-      border: 1px solid #d0d5dd;
-      border-radius: 8px;
-      font-size: 14px;
-      margin-bottom: 10px;
-      background: #ffffff;
+      padding: 8px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 5px;
+      font-size: 12px;
+      color: var(--text);
+      background: #fff;
+      margin-bottom: 12px;
     }
-    button {
-      width: 100%;
-      padding: 10px 14px;
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 13px;
       border: none;
-      border-radius: 8px;
-      font-size: 14px;
+      border-radius: 5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      background: #1d4ed8;
-      color: #ffffff;
-      margin-bottom: 8px;
+      transition: background 0.15s ease;
     }
-    button.secondary {
-      background: #eef2ff;
-      color: #1d4ed8;
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
     }
-    button.success {
-      background: #047857;
-      color: #ffffff;
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
     }
-    button.danger {
+
+    .btn-full {
+      width: 100%;
+    }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid #d1d5db;
+    }
+
+    .btn-outline:hover {
+      background: #f9fafb;
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .btn-danger {
       background: #fef2f2;
-      color: #b42318;
-      border: 1px solid #fecdca;
+      color: var(--danger);
+      border: 1px solid #fecaca;
     }
+
     .alert {
       padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
+      border-radius: 6px;
+      font-size: 12px;
       margin-bottom: 12px;
-      display: none;
       word-break: break-word;
     }
-    .alert.err {
+
+    .alert-error {
       background: #fef2f2;
-      color: #b42318;
-      border: 1px solid #fecdca;
+      color: #991b1b;
+      border: 1px solid #fecaca;
     }
-    .alert.ok {
-      background: #ecfdf3;
-      color: #067647;
-      border: 1px solid #abefc6;
+
+    .alert-ok {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
     }
-    .item-box {
+
+    /* Portal Layout */
+    .portal {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      width: 225px;
+      flex-shrink: 0;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar-header {
+      height: 52px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #6b7280;
+      padding: 12px 14px 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .nav-item {
+      width: 100%;
+      background: none;
+      border: none;
+      padding: 8px 14px 8px 26px;
+      text-align: left;
+      font-size: 13px;
+      color: #4b5563;
+      cursor: pointer;
+      display: block;
+    }
+
+    .nav-item:first-of-type {
+      padding-left: 14px;
+    }
+
+    .nav-item:hover {
       background: #f9fafb;
-      border: 1px solid #eaecf0;
-      border-radius: 10px;
+      color: var(--primary);
+    }
+
+    .nav-item.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+      border-right: 3px solid var(--primary);
+    }
+
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      height: 52px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      color: #111827;
+      font-size: 15px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+
+    .content {
+      padding: 14px 16px;
+      flex: 1;
+    }
+
+    .breadcrumb {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #374151;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #f3f4f6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .cards-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+    }
+
+    .metric-box {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 12px 10px;
+      text-align: center;
+      background: #fafafa;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .metric-value {
+      font-size: 15px;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    .sub-box {
+      border: 1px solid var(--border);
+      background: #fafafa;
+      border-radius: 6px;
       padding: 12px;
       margin-bottom: 12px;
-      font-size: 13px;
     }
+
     .row-between {
       display: flex;
       justify-content: space-between;
@@ -139,38 +355,100 @@
       flex-wrap: wrap;
       margin-bottom: 8px;
     }
-    .badge {
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f9fafb;
+      color: #374151;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    .status-pill {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 999px;
       font-size: 11px;
-      font-weight: 700;
-      background: #d1fae5;
+      font-weight: 600;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+
+    .status-pill.ok {
+      background: #ecfdf5;
       color: #065f46;
     }
-    .badge.off {
-      background: #fee2e2;
+
+    .status-pill.off {
+      background: #fef2f2;
       color: #991b1b;
     }
-    .hidden {
+
+    .mono-box {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 5px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+
+    .drawer-backdrop {
       display: none;
+    }
+
+    @media (max-width: 768px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: -235px;
+        bottom: 0;
+        z-index: 40;
+        transition: left 0.2s ease;
+      }
+
+      .sidebar.open {
+        left: 0;
+      }
+
+      .drawer-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.35);
+        z-index: 30;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="topbar">
-      <a href="/">← Hosted UPI Checkout</a>
-      <a href="/merchant">Merchant Portal →</a>
-    </div>
+  <!-- ADMIN LOGIN VIEW -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="brand">
+        <span class="brand-badge">A</span>
+        <span>NovaPay Admin</span>
+      </div>
+      <div class="login-sub">Operator control panel for merchants, fee rates, bank accounts, and provider routing.</div>
 
-    <div id="errBox" class="alert err"></div>
-    <div id="okBox" class="alert ok"></div>
-
-    <!-- Admin Login -->
-    <div id="loginCard" class="card">
-      <h1>NovaPay Admin Login</h1>
-      <p class="sub">Control merchant pay-in/payout rates, collection &amp; payout bank accounts, and external provider routing.</p>
+      <div id="loginAlert" class="alert alert-error hidden"></div>
 
       <form id="adminLoginForm">
         <label for="adminEmail">Admin Email</label>
@@ -179,209 +457,451 @@
         <label for="adminPassword">Admin Password</label>
         <input id="adminPassword" type="password" value="Admin@12345" required />
 
-        <button type="submit">Login to Admin Panel</button>
+        <button type="submit" class="btn btn-primary btn-full" id="adminLoginBtn">Login to Admin Panel</button>
       </form>
     </div>
+  </div>
 
-    <!-- Admin Dashboard -->
-    <div id="adminDashboard" class="hidden">
-      <div class="card">
-        <div class="row-between" style="margin-bottom: 0;">
-          <div>
-            <h1>NovaPay Operator Control</h1>
-            <div class="sub" style="margin: 0;">Manage merchants, rates, settlement bank accounts &amp; linked payment solutions.</div>
-          </div>
-          <div style="display: flex; gap: 8px;">
-            <button type="button" class="secondary" id="refreshAllBtn" style="width: auto; padding: 8px 12px; margin: 0;">Refresh</button>
-            <button type="button" class="danger" id="adminLogoutBtn" style="width: auto; padding: 8px 12px; margin: 0;">Logout</button>
-          </div>
+  <!-- ADMIN PORTAL VIEW -->
+  <div id="portalView" class="portal hidden">
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <span style="font-weight:700; font-size:13px;">Admin Navigation</span>
+        <button type="button" class="btn btn-outline" id="toggleSidebarBtn">☰</button>
+      </div>
+
+      <button type="button" class="nav-item active" data-page="dashboard">Dashboard</button>
+
+      <div class="nav-title">Merchant Control</div>
+      <button type="button" class="nav-item" data-page="merchants">Merchants &amp; Rates</button>
+      <button type="button" class="nav-item" data-page="withdrawals">Withdrawal Queue</button>
+
+      <div class="nav-title">Routing &amp; Banks</div>
+      <button type="button" class="nav-item" data-page="providers">Payment Providers</button>
+      <button type="button" class="nav-item" data-page="banks">Collection &amp; Payout Banks</button>
+
+      <div class="nav-title">Monitoring</div>
+      <button type="button" class="nav-item" data-page="transactions">Gateway Transactions</button>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-outline" id="mobileMenuBtn">☰</button>
+          <span>NOVAPAY ADMIN</span>
         </div>
-      </div>
+        <div class="topbar-right">
+          <span>India Time</span>
+          <span id="clockText"></span>
+          <button type="button" class="btn btn-outline" id="refreshAllBtn">Refresh</button>
+          <button type="button" class="btn btn-danger" id="adminLogoutBtn">Logout</button>
+        </div>
+      </header>
 
-      <!-- 1. Merchant Rates & Status -->
-      <div class="card">
-        <h2>1. Merchants — Pay-in &amp; Payout Rates</h2>
-        <p class="sub">Adjust pay-in percentage, payout percentage, flat payout fee, or credit balance for any merchant.</p>
-        <div id="merchantsList"></div>
-      </div>
+      <main class="content">
+        <div id="globalAlert" class="alert alert-ok hidden"></div>
+        <div id="breadcrumb" class="breadcrumb">Dashboard</div>
 
-      <!-- 2. Collection & Payout Bank Accounts -->
-      <div class="card">
-        <h2>2. Collection &amp; Payout Bank Accounts</h2>
-        <p class="sub">Set your collection bank/UPI details and payout settlement bank account.</p>
-
-        <form id="bankForm">
-          <h3>Collection Account (Pay-in)</h3>
-          <div class="grid2">
-            <div>
-              <label for="colUpi">Collection UPI ID</label>
-              <input id="colUpi" type="text" placeholder="yourname@upi" />
-            </div>
-            <div>
-              <label for="colHolder">Account Holder Name</label>
-              <input id="colHolder" type="text" placeholder="NovaPay Collections" />
-            </div>
-            <div>
-              <label for="colBank">Bank Name</label>
-              <input id="colBank" type="text" placeholder="HDFC Bank" />
-            </div>
-            <div>
-              <label for="colAcc">Account Number</label>
-              <input id="colAcc" type="text" placeholder="50200012345678" />
-            </div>
-            <div>
-              <label for="colIfsc">IFSC Code</label>
-              <input id="colIfsc" type="text" placeholder="HDFC0001234" maxlength="11" />
+        <!-- 1. DASHBOARD -->
+        <section id="page-dashboard" class="page">
+          <div class="panel">
+            <div class="panel-title">Gateway Overview</div>
+            <div class="cards-row">
+              <div class="metric-box">
+                <div class="metric-label">Total Merchants</div>
+                <div class="metric-value" id="kpiMerchants">0</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Total Merchant Balance</div>
+                <div class="metric-value" id="kpiTotalBalance">₹0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Active Providers</div>
+                <div class="metric-value" id="kpiProviders">0</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Pending Withdrawals</div>
+                <div class="metric-value" id="kpiWithdrawals">0</div>
+              </div>
             </div>
           </div>
 
-          <h3>Payout Account (Settlement / Disbursement)</h3>
-          <div class="grid2">
-            <div>
-              <label for="payHolder">Account Holder Name</label>
-              <input id="payHolder" type="text" placeholder="NovaPay Payouts" />
-            </div>
-            <div>
-              <label for="payBank">Bank Name</label>
-              <input id="payBank" type="text" placeholder="ICICI Bank" />
-            </div>
-            <div>
-              <label for="payAcc">Account Number</label>
-              <input id="payAcc" type="text" placeholder="000405123456" />
-            </div>
-            <div>
-              <label for="payIfsc">IFSC Code</label>
-              <input id="payIfsc" type="text" placeholder="ICIC0000004" maxlength="11" />
-            </div>
-          </div>
-
-          <button type="submit" class="success">Save Collection &amp; Payout Accounts</button>
-        </form>
-      </div>
-
-      <!-- 3. Link External Payment Solutions (Auto-Routing) -->
-      <div class="card">
-        <h2>3. Linked Payment Solutions (Auto-Routing)</h2>
-        <p class="sub">Connect another payment solution/aggregator endpoint so orders and payouts automatically route through it based on priority.</p>
-
-        <form id="addProviderForm">
-          <div class="grid2">
-            <div>
-              <label for="prvName">Provider Name</label>
-              <input id="prvName" type="text" placeholder="Partner Gateway B" required />
-            </div>
-            <div>
-              <label for="prvType">Provider Type</label>
-              <select id="prvType">
-                <option value="EXTERNAL_GATEWAY">EXTERNAL_GATEWAY (Pay-in + Payout)</option>
-                <option value="UPI_COLLECTOR">UPI_COLLECTOR</option>
-                <option value="BANK_PAYOUT_API">BANK_PAYOUT_API</option>
-              </select>
-            </div>
-            <div>
-              <label for="prvUrl">Webhook / Forward Endpoint URL</label>
-              <input id="prvUrl" type="url" placeholder="https://partner-gateway.example.com/api/route" />
-            </div>
-            <div>
-              <label for="prvPriority">Routing Priority (1 = Highest)</label>
-              <input id="prvPriority" type="number" min="1" value="1" required />
+          <div class="panel">
+            <div class="panel-title">Recent Gateway Activity</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Txn ID</th>
+                    <th>Merchant</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Fee</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="dashTxBody">
+                  <tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
-          <button type="submit">Link Payment Provider</button>
-        </form>
+        </section>
 
-        <div id="providersList"></div>
-      </div>
+        <!-- 2. MERCHANTS & RATES -->
+        <section id="page-merchants" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Add New Merchant Account</div>
+            <form id="createMerchantForm" class="form-grid">
+              <div>
+                <label for="newMName">Merchant Name</label>
+                <input id="newMName" type="text" placeholder="Apex Gaming / Store" required />
+              </div>
+              <div>
+                <label for="newMEmail">Merchant Email</label>
+                <input id="newMEmail" type="email" placeholder="partner@example.com" required />
+              </div>
+              <div>
+                <label for="newMPass">Login Password</label>
+                <input id="newMPass" type="text" value="Merchant@12345" required />
+              </div>
+              <div>
+                <label for="newMPayin">Pay-in Rate (%)</label>
+                <input id="newMPayin" type="number" step="0.01" value="2.50" required />
+              </div>
+              <div>
+                <label for="newMPayout">Payout Rate (%)</label>
+                <input id="newMPayout" type="number" step="0.01" value="1.00" required />
+              </div>
+              <div>
+                <label for="newMFlat">Payout Flat Fee (₹)</label>
+                <input id="newMFlat" type="number" step="0.01" value="5.00" required />
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <button type="submit" class="btn btn-primary">Create Merchant &amp; Generate API Key</button>
+              </div>
+            </form>
+          </div>
 
-      <!-- 4. Recent Activity -->
-      <div class="card">
-        <h2>4. Recent Gateway Transactions</h2>
-        <div id="adminTxList"><div class="sub">No transactions yet.</div></div>
-      </div>
+          <div class="panel">
+            <div class="panel-title">Manage Merchants, Fee Rates &amp; Balances</div>
+            <div id="merchantsList"></div>
+          </div>
+        </section>
+
+        <!-- 3. WITHDRAWAL QUEUE -->
+        <section id="page-withdrawals" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Merchant Settlement Withdrawals</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Withdrawal ID</th>
+                    <th>Merchant</th>
+                    <th>Amount</th>
+                    <th>Bank / Account</th>
+                    <th>IFSC</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="adminWithdrawalsBody">
+                  <tr><td colspan="7" style="text-align:center; color:var(--muted);">No withdrawal requests</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. PAYMENT PROVIDERS (UWINPAY / AUTO-ROUTING) -->
+        <section id="page-providers" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Link External Payment Solution (Auto-Routing)</div>
+            <p style="color:var(--muted); margin-top:0;">
+              Connect third-party payment solutions (e.g. UwinPay) so incoming pay-ins and payouts route automatically without using your own bank account.
+            </p>
+            <form id="addProviderForm" class="form-grid">
+              <div>
+                <label for="prvName">Provider Name</label>
+                <input id="prvName" type="text" placeholder="UwinPay Production" required />
+              </div>
+              <div>
+                <label for="prvType">Provider Type</label>
+                <select id="prvType">
+                  <option value="UWINPAY_RSA">UWINPAY_RSA (Payin + Payout)</option>
+                  <option value="EXTERNAL_GATEWAY">EXTERNAL_GATEWAY (Webhook Forward)</option>
+                  <option value="UPI_H2H">UPI_H2H (Native UPI)</option>
+                </select>
+              </div>
+              <div>
+                <label for="prvUrl">Gateway Base / Endpoint URL</label>
+                <input id="prvUrl" type="url" placeholder="https://in-v2.uwinpay.com" />
+              </div>
+              <div>
+                <label for="prvPriority">Priority (1 = Highest)</label>
+                <input id="prvPriority" type="number" min="1" value="1" required />
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <button type="submit" class="btn btn-primary">Link Payment Provider</button>
+              </div>
+            </form>
+
+            <label>Your UwinPay Callback / Notify URL (Paste in Partner Config)</label>
+            <div id="webhookEndpointBox" class="mono-box" style="margin-bottom: 14px;"></div>
+
+            <div id="providersList"></div>
+          </div>
+        </section>
+
+        <!-- 5. COLLECTION & PAYOUT BANKS -->
+        <section id="page-banks" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">Collection &amp; Payout Bank Accounts</div>
+            <form id="bankForm">
+              <div class="sub-box">
+                <div style="font-weight:700; margin-bottom:10px;">Collection Account (Fallback / Direct Pay-in)</div>
+                <div class="form-grid">
+                  <div>
+                    <label for="colUpi">Collection UPI ID</label>
+                    <input id="colUpi" type="text" placeholder="yourname@upi" />
+                  </div>
+                  <div>
+                    <label for="colHolder">Account Holder Name</label>
+                    <input id="colHolder" type="text" placeholder="NovaPay Collections" />
+                  </div>
+                  <div>
+                    <label for="colBank">Bank Name</label>
+                    <input id="colBank" type="text" placeholder="HDFC Bank" />
+                  </div>
+                  <div>
+                    <label for="colAcc">Account Number</label>
+                    <input id="colAcc" type="text" placeholder="50200012345678" />
+                  </div>
+                  <div>
+                    <label for="colIfsc">IFSC Code</label>
+                    <input id="colIfsc" type="text" maxlength="11" placeholder="HDFC0001234" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="sub-box">
+                <div style="font-weight:700; margin-bottom:10px;">Payout Settlement Account</div>
+                <div class="form-grid">
+                  <div>
+                    <label for="payHolder">Account Holder Name</label>
+                    <input id="payHolder" type="text" placeholder="NovaPay Payouts" />
+                  </div>
+                  <div>
+                    <label for="payBank">Bank Name</label>
+                    <input id="payBank" type="text" placeholder="ICICI Bank" />
+                  </div>
+                  <div>
+                    <label for="payAcc">Account Number</label>
+                    <input id="payAcc" type="text" placeholder="000405123456" />
+                  </div>
+                  <div>
+                    <label for="payIfsc">IFSC Code</label>
+                    <input id="payIfsc" type="text" maxlength="11" placeholder="ICIC0000004" />
+                  </div>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-success">Save Collection &amp; Payout Accounts</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- 6. GATEWAY TRANSACTIONS -->
+        <section id="page-transactions" class="page hidden">
+          <div class="panel">
+            <div class="panel-title">All Gateway Transactions</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Txn ID</th>
+                    <th>Merchant</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Fee</th>
+                    <th>Net / Debit</th>
+                    <th>Reference</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="allTxBody">
+                  <tr><td colspan="8" style="text-align:center; color:var(--muted);">No Data</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
   </div>
 
   <script>
-    const ADMIN_TOKEN_KEY = "novapay_admin_token";
-    const errBox = document.getElementById("errBox");
-    const okBox = document.getElementById("okBox");
-    const loginCard = document.getElementById("loginCard");
-    const adminDashboard = document.getElementById("adminDashboard");
+    const ADMIN_TOKEN_KEY = "novapay_admin_portal_token";
+    const loginView = document.getElementById("loginView");
+    const portalView = document.getElementById("portalView");
+    const loginAlert = document.getElementById("loginAlert");
+    const globalAlert = document.getElementById("globalAlert");
+    const sidebar = document.getElementById("sidebar");
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
 
-    function showLoginPage(message = "") {
-      adminDashboard.classList.add("hidden");
-      loginCard.classList.remove("hidden");
-      if (message) {
-        okBox.style.display = "none";
-        errBox.textContent = message;
-        errBox.style.display = "block";
-      }
+    function updateClock() {
+      const el = document.getElementById("clockText");
+      if (!el) return;
+      el.textContent = new Date().toISOString().replace("T", " ").slice(0, 19);
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    function showLoginError(msg) {
+      loginAlert.textContent = msg;
+      loginAlert.classList.remove("hidden");
     }
 
-    function showDashboard() {
-      errBox.style.display = "none";
-      loginCard.classList.add("hidden");
-      adminDashboard.classList.remove("hidden");
-    }
-
-    function showOk(msg) {
-      errBox.style.display = "none";
-      okBox.textContent = msg;
-      okBox.style.display = "block";
-    }
-
-    function showErr(msg) {
-      okBox.style.display = "none";
-      errBox.textContent = msg;
-      errBox.style.display = "block";
-    }
-
-    function clearAlerts() {
-      errBox.style.display = "none";
-      okBox.style.display = "none";
+    function showNotice(msg, isError = false) {
+      globalAlert.textContent = msg;
+      globalAlert.className = `alert ${isError ? "alert-error" : "alert-ok"}`;
+      globalAlert.classList.remove("hidden");
     }
 
     function getAdminToken() {
       return localStorage.getItem(ADMIN_TOKEN_KEY) || "";
     }
 
-    async function adminFetch(url, options = {}) {
-      const headers = {
-        "Content-Type": "application/json",
-        ...(options.headers || {}),
-      };
+    async function adminApi(url, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
       const token = getAdminToken();
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const res = await fetch(url, { ...options, headers });
+      const res = await fetch(url, { ...opts, headers });
       const text = await res.text();
-      let data;
+      let json;
       try {
-        data = JSON.parse(text);
+        json = JSON.parse(text);
       } catch {
-        throw new Error(`HTTP ${res.status} (non-JSON): ${text.slice(0, 140)}`);
+        throw new Error(`HTTP ${res.status}: ${text.slice(0, 140)}`);
       }
-      if (!res.ok || (data.code && data.code !== 200)) {
-        throw new Error(data.message || `HTTP ${res.status} request failed`);
+      if (!res.ok || (json.code && json.code !== 200)) {
+        throw new Error(json.message || `Request failed (HTTP ${res.status})`);
       }
-      return data;
+      return json;
     }
 
-    async function loadAdminOverview() {
-      const res = await adminFetch("/api/admin/overview");
-      const { merchants, settlementAccounts, providers, recentTransactions } = res.data;
+    function setActivePage(pageName) {
+      document.querySelectorAll(".page").forEach((sec) => sec.classList.add("hidden"));
+      const target = document.getElementById(`page-${pageName}`);
+      if (target) target.classList.remove("hidden");
 
+      document.querySelectorAll(".nav-item").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.page === pageName);
+      });
+
+      const labels = {
+        dashboard: "Dashboard",
+        merchants: "Merchant Control / Merchants & Rates",
+        withdrawals: "Merchant Control / Withdrawal Queue",
+        providers: "Routing & Banks / Payment Providers",
+        banks: "Routing & Banks / Collection & Payout Banks",
+        transactions: "Monitoring / Gateway Transactions",
+      };
+      document.getElementById("breadcrumb").textContent = labels[pageName] || "Dashboard";
+      sidebar.classList.remove("open");
+      drawerBackdrop.classList.remove("open");
+    }
+
+    document.querySelectorAll(".nav-item[data-page]").forEach((btn) => {
+      btn.addEventListener("click", () => setActivePage(btn.dataset.page));
+    });
+
+    document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+      sidebar.classList.toggle("open");
+      drawerBackdrop.classList.toggle("open");
+    });
+
+    document.getElementById("toggleSidebarBtn").addEventListener("click", () => {
+      sidebar.classList.toggle("open");
+      drawerBackdrop.classList.toggle("open");
+    });
+
+    drawerBackdrop.addEventListener("click", () => {
+      sidebar.classList.remove("open");
+      drawerBackdrop.classList.remove("open");
+    });
+
+    async function loadAdminOverview() {
+      const res = await adminApi("/api/admin/overview");
+      const {
+        merchants = [],
+        settlementAccounts = {},
+        providers = [],
+        recentTransactions = [],
+        withdrawals = [],
+      } = res.data || {};
+
+      // KPIs
+      document.getElementById("kpiMerchants").textContent = String(merchants.length);
+      const totalBal = merchants.reduce((sum, m) => sum + Number(m.balance || 0), 0);
+      document.getElementById("kpiTotalBalance").textContent = `₹${totalBal.toFixed(2)}`;
+      document.getElementById("kpiProviders").textContent = String(providers.filter((p) => p.enabled).length);
+      document.getElementById("kpiWithdrawals").textContent = String(
+        withdrawals.filter((w) => w.status === "PROCESSING" || w.status === "PENDING").length
+      );
+
+      // Dashboard recent txns
+      const dashTxBody = document.getElementById("dashTxBody");
+      dashTxBody.innerHTML = recentTransactions.length
+        ? recentTransactions
+            .slice(0, 10)
+            .map(
+              (t) => `<tr>
+                <td>${t.id}</td>
+                <td>${t.merchant_id}</td>
+                <td>${t.type}</td>
+                <td>₹${t.amount}</td>
+                <td>₹${t.fee}</td>
+                <td><span class="status-pill ok">${t.status}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
+
+      // All txns
+      const allTxBody = document.getElementById("allTxBody");
+      allTxBody.innerHTML = recentTransactions.length
+        ? recentTransactions
+            .map(
+              (t) => `<tr>
+                <td>${t.id}</td>
+                <td>${t.merchant_id}</td>
+                <td>${t.type}</td>
+                <td>₹${t.amount}</td>
+                <td>₹${t.fee}</td>
+                <td>₹${t.net_amount}</td>
+                <td>${t.reference_id || "-"}</td>
+                <td><span class="status-pill ok">${t.status}</span></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="8" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
+
+      // Merchants list
       const merchantsList = document.getElementById("merchantsList");
       merchantsList.innerHTML = merchants
         .map(
           (m) => `
-          <div class="item-box">
+          <div class="sub-box">
             <div class="row-between">
-              <strong>${m.name} (${m.id})</strong>
-              <span class="badge ${m.status === "ACTIVE" ? "" : "off"}">${m.status} • Balance ₹${m.balance}</span>
+              <strong>${m.name} (${m.id}) — ${m.email}</strong>
+              <span class="status-pill ${m.status === "ACTIVE" ? "ok" : "off"}">${m.status} • Balance ₹${m.balance}</span>
             </div>
-            <div class="sub" style="margin-bottom: 8px;">${m.email}</div>
-            <div class="grid2">
+            <div class="form-grid">
               <div>
                 <label>Pay-in Rate (%)</label>
                 <input type="number" step="0.01" id="in_${m.id}" value="${m.payinRatePct}" />
@@ -395,22 +915,48 @@
                 <input type="number" step="0.01" id="flat_${m.id}" value="${m.payoutFlatFee}" />
               </div>
               <div>
-                <label>Add/Adjust Balance (₹)</label>
+                <label>Credit / Deduct Balance (₹)</label>
                 <input type="number" step="0.01" id="cred_${m.id}" value="0" />
               </div>
               <div>
-                <label>Status</label>
+                <label>Account Status</label>
                 <select id="st_${m.id}">
                   <option value="ACTIVE" ${m.status === "ACTIVE" ? "selected" : ""}>ACTIVE</option>
                   <option value="SUSPENDED" ${m.status === "SUSPENDED" ? "selected" : ""}>SUSPENDED</option>
                 </select>
               </div>
             </div>
-            <button type="button" class="secondary" onclick="saveMerchantRates('${m.id}')">Save Merchant Settings</button>
+            <button type="button" class="btn btn-primary" onclick="saveMerchantRates('${m.id}')">Save Merchant Changes</button>
           </div>`
         )
         .join("");
 
+      // Withdrawals table
+      const adminWithdrawalsBody = document.getElementById("adminWithdrawalsBody");
+      adminWithdrawalsBody.innerHTML = withdrawals.length
+        ? withdrawals
+            .map(
+              (w) => `<tr>
+                <td>${w.id}</td>
+                <td>${w.merchant_id}</td>
+                <td>₹${w.amount}</td>
+                <td>${w.bank_name || "-"} / ${w.account_number}</td>
+                <td>${w.ifsc}</td>
+                <td><span class="status-pill">${w.status}</span></td>
+                <td>
+                  ${
+                    w.status === "PROCESSING"
+                      ? `<button type="button" class="btn btn-success" onclick="updateWithdrawalStatus('${w.id}', 'APPROVED')">Approve</button>
+                         <button type="button" class="btn btn-danger" onclick="updateWithdrawalStatus('${w.id}', 'REJECTED')">Reject</button>`
+                      : "-"
+                  }
+                </td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="7" style="text-align:center; color:var(--muted);">No withdrawal requests</td></tr>`;
+
+      // Banks
       const col = settlementAccounts.collectionBank || {};
       const pay = settlementAccounts.payoutBank || {};
       document.getElementById("colUpi").value = col.upiId || "";
@@ -424,51 +970,37 @@
       document.getElementById("payAcc").value = pay.accountNumber || "";
       document.getElementById("payIfsc").value = pay.ifsc || "";
 
+      // Webhook info & providers
+      document.getElementById("webhookEndpointBox").textContent = `${window.location.origin}/api/webhooks/uwinpay`;
+
       const providersList = document.getElementById("providersList");
       providersList.innerHTML = providers
         .map(
           (p) => `
-          <div class="item-box">
+          <div class="sub-box">
             <div class="row-between">
               <strong>${p.name} (${p.type})</strong>
-              <span class="badge ${p.enabled ? "" : "off"}">${p.enabled ? "ENABLED" : "DISABLED"} • Priority ${p.priority}</span>
+              <span class="status-pill ${p.enabled ? "ok" : "off"}">${p.enabled ? "ENABLED" : "DISABLED"} • Priority ${p.priority}</span>
             </div>
-            <div class="sub" style="margin-bottom: 8px;">Endpoint: ${p.endpointUrl || "Built-in / Local"} • Auto-Route: ${p.autoRoute !== false ? "ON" : "OFF"}</div>
-            <div class="grid2">
-              <button type="button" class="secondary" onclick="toggleProvider('${p.id}', ${!p.enabled})">
-                ${p.enabled ? "Disable Provider" : "Enable Provider"}
+            <div style="color:var(--muted); margin-bottom:8px;">
+              Endpoint: ${p.endpointUrl || "Built-in / Env Configured"} • Auto-Route: <strong>${p.autoRoute !== false ? "ON" : "OFF"}</strong>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline" onclick="toggleProvider('${p.id}', ${!p.enabled})">
+                ${p.enabled ? "Disable" : "Enable"}
               </button>
-              <button type="button" class="secondary" onclick="toggleAutoRoute('${p.id}', ${p.autoRoute === false})">
+              <button type="button" class="btn btn-outline" onclick="toggleAutoRoute('${p.id}', ${p.autoRoute === false})">
                 ${p.autoRoute !== false ? "Turn Auto-Route OFF" : "Turn Auto-Route ON"}
               </button>
             </div>
           </div>`
         )
         .join("");
-
-      const adminTxList = document.getElementById("adminTxList");
-      if (!recentTransactions || !recentTransactions.length) {
-        adminTxList.innerHTML = `<div class="sub">No transactions recorded yet.</div>`;
-      } else {
-        adminTxList.innerHTML = recentTransactions
-          .map(
-            (t) => `
-            <div class="item-box" style="margin-bottom: 8px;">
-              <div class="row-between" style="margin-bottom: 2px;">
-                <strong>${t.type} • ₹${t.amount} (${t.merchant_id})</strong>
-                <span>${t.status}</span>
-              </div>
-              <div class="sub" style="margin: 0;">ID: ${t.id} | Ref: ${t.reference_id || "—"} | Fee: ₹${t.fee}</div>
-            </div>`
-          )
-          .join("");
-      }
     }
 
     window.saveMerchantRates = async function (merchantId) {
-      clearAlerts();
       try {
-        await adminFetch(`/api/admin/merchants/${encodeURIComponent(merchantId)}/rates`, {
+        await adminApi(`/api/admin/merchants/${encodeURIComponent(merchantId)}/rates`, {
           method: "PATCH",
           body: JSON.stringify({
             payinRatePct: Number(document.getElementById(`in_${merchantId}`).value),
@@ -479,96 +1011,78 @@
           }),
         });
         await loadAdminOverview();
-        showOk(`Updated rates & settings for ${merchantId}.`);
+        showNotice(`Merchant ${merchantId} updated.`);
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
+      }
+    };
+
+    window.updateWithdrawalStatus = async function (withdrawalId, status) {
+      try {
+        await adminApi(`/api/admin/withdrawals/${encodeURIComponent(withdrawalId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        });
+        await loadAdminOverview();
+        showNotice(`Withdrawal ${withdrawalId} marked ${status}.`);
+      } catch (err) {
+        showNotice(err.message, true);
       }
     };
 
     window.toggleProvider = async function (providerId, enabled) {
-      clearAlerts();
       try {
-        await adminFetch(`/api/admin/providers/${encodeURIComponent(providerId)}`, {
+        await adminApi(`/api/admin/providers/${encodeURIComponent(providerId)}`, {
           method: "PATCH",
           body: JSON.stringify({ enabled }),
         });
         await loadAdminOverview();
-        showOk("Provider status updated.");
+        showNotice("Provider updated.");
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     };
 
     window.toggleAutoRoute = async function (providerId, autoRoute) {
-      clearAlerts();
       try {
-        await adminFetch(`/api/admin/providers/${encodeURIComponent(providerId)}`, {
+        await adminApi(`/api/admin/providers/${encodeURIComponent(providerId)}`, {
           method: "PATCH",
           body: JSON.stringify({ autoRoute }),
         });
         await loadAdminOverview();
-        showOk("Provider auto-routing updated.");
+        showNotice("Provider auto-route updated.");
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     };
 
-    document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+    document.getElementById("createMerchantForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearAlerts();
-
-      const btn = e.target.querySelector("button[type='submit']");
-      btn.disabled = true;
-      btn.textContent = "Logging in...";
-
       try {
-        const res = await adminFetch("/api/auth/login", {
+        const res = await adminApi("/api/admin/merchants", {
           method: "POST",
           body: JSON.stringify({
-            role: "admin",
-            email: document.getElementById("adminEmail").value.trim(),
-            password: document.getElementById("adminPassword").value,
+            name: document.getElementById("newMName").value.trim(),
+            email: document.getElementById("newMEmail").value.trim(),
+            password: document.getElementById("newMPass").value,
+            payinRatePct: Number(document.getElementById("newMPayin").value),
+            payoutRatePct: Number(document.getElementById("newMPayout").value),
+            payoutFlatFee: Number(document.getElementById("newMFlat").value),
           }),
         });
-
-        if (!res.data || !res.data.token) {
-          throw new Error("Login response did not include a token");
-        }
-
-        localStorage.setItem(ADMIN_TOKEN_KEY, res.data.token);
-        showDashboard();
+        document.getElementById("newMName").value = "";
+        document.getElementById("newMEmail").value = "";
         await loadAdminOverview();
-        showOk("Logged in to Admin Control Panel.");
+        showNotice(`Merchant created (${res.data.id}) with API Key: ${res.data.apiKey}`);
       } catch (err) {
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-        showLoginPage(err.message || "Unable to log in");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Login to Admin Panel";
-      }
-    });
-
-    document.getElementById("adminLogoutBtn").addEventListener("click", () => {
-      localStorage.removeItem(ADMIN_TOKEN_KEY);
-      showLoginPage();
-      showOk("Admin logged out.");
-    });
-
-    document.getElementById("refreshAllBtn").addEventListener("click", async () => {
-      clearAlerts();
-      try {
-        await loadAdminOverview();
-        showOk("Admin overview refreshed.");
-      } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     });
 
     document.getElementById("bankForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearAlerts();
       try {
-        await adminFetch("/api/admin/settlement-accounts", {
+        await adminApi("/api/admin/settlement-accounts", {
           method: "PUT",
           body: JSON.stringify({
             collectionBank: {
@@ -586,17 +1100,16 @@
             },
           }),
         });
-        showOk("Collection & payout bank accounts saved.");
+        showNotice("Collection & payout bank accounts saved.");
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     });
 
     document.getElementById("addProviderForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearAlerts();
       try {
-        await adminFetch("/api/admin/providers", {
+        await adminApi("/api/admin/providers", {
           method: "POST",
           body: JSON.stringify({
             name: document.getElementById("prvName").value.trim(),
@@ -610,14 +1123,69 @@
         document.getElementById("prvName").value = "";
         document.getElementById("prvUrl").value = "";
         await loadAdminOverview();
-        showOk("External payment provider linked.");
+        showNotice("Payment provider linked.");
       } catch (err) {
-        showErr(err.message);
+        showNotice(err.message, true);
       }
     });
 
-    localStorage.removeItem(ADMIN_TOKEN_KEY);
-    showLoginPage();
+    document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginAlert.classList.add("hidden");
+      const btn = document.getElementById("adminLoginBtn");
+      btn.disabled = true;
+      btn.textContent = "Logging in...";
+
+      try {
+        const res = await adminApi("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            role: "admin",
+            email: document.getElementById("adminEmail").value.trim(),
+            password: document.getElementById("adminPassword").value,
+          }),
+        });
+        localStorage.setItem(ADMIN_TOKEN_KEY, res.data.token);
+        loginView.classList.add("hidden");
+        portalView.classList.remove("hidden");
+        await loadAdminOverview();
+        setActivePage("dashboard");
+      } catch (err) {
+        showLoginError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login to Admin Panel";
+      }
+    });
+
+    document.getElementById("adminLogoutBtn").addEventListener("click", () => {
+      localStorage.removeItem(ADMIN_TOKEN_KEY);
+      portalView.classList.add("hidden");
+      loginView.classList.remove("hidden");
+    });
+
+    document.getElementById("refreshAllBtn").addEventListener("click", async () => {
+      try {
+        await loadAdminOverview();
+        showNotice("Refreshed.");
+      } catch (err) {
+        showNotice(err.message, true);
+      }
+    });
+
+    (async () => {
+      if (getAdminToken()) {
+        try {
+          loginView.classList.add("hidden");
+          portalView.classList.remove("hidden");
+          await loadAdminOverview();
+        } catch {
+          localStorage.removeItem(ADMIN_TOKEN_KEY);
+          portalView.classList.add("hidden");
+          loginView.classList.remove("hidden");
+        }
+      }
+    })();
   </script>
 </body>
 </html>
