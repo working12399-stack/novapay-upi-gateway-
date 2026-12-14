@@ -2,6 +2,18 @@ const express = require("express");
 const crypto = require("crypto");
 
 const app = express();
+
+// Allow cross-origin browser requests from NovaArcade and merchant frontends
+app.use((req, res, next) => {
+  res.header("Access-Control-Allow-Origin", "*");
+  res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key");
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -237,7 +249,6 @@ function renderCheckoutPage(req, res, flashMessage = "") {
         return;
       }
 
-      // Use fetch when available, and fall back to normal form POST if fetch fails
       if (typeof window.fetch === "function") {
         e.preventDefault();
         const btn = document.getElementById("confirmPayBtn");
@@ -257,7 +268,6 @@ function renderCheckoutPage(req, res, flashMessage = "") {
           document.getElementById("st").textContent = "PAID";
           showBox("Confirmed with UTR " + data.data.utr + ". Webhook sent if configured.");
         } catch (err) {
-          // Fallback to standard form submit
           document.getElementById("confirmForm").submit();
         } finally {
           btn.disabled = false;
