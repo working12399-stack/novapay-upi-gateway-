@@ -2,11 +2,6 @@ const express = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const {
-  createUwinPayin,
-  createUwinPayout,
-  queryUwinBalance,
-} = require("./uwinpay");
 
 const app = express();
 app.use(express.json());
@@ -28,45 +23,29 @@ const CONFIG = {
   merchantEmail: process.env.MERCHANT_EMAIL || "merchant@novapay.local",
   merchantPassword: process.env.MERCHANT_PASSWORD || "Merchant@12345",
   defaultApiKey: process.env.MERCHANT_API_KEY || "np_live_merchant_demo_key_01",
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, ""),
   ttlSeconds: 420,
 };
 
-const UWIN_CONFIG = {
-  baseUrl: process.env.UWINPAY_BASE_URL || "https://in-v2.uwinpay.com",
+const UWINPAY_CONFIG = {
+  baseUrl: (process.env.UWINPAY_BASE_URL || "https://in-v2.uwinpay.com").replace(/\/+$/, ""),
   merchantCode: process.env.UWINPAY_MERCHANT_CODE || "",
-  privateKey: process.env.UWINPAY_PRIVATE_KEY || "",
-  notifyUrl: process.env.UWINPAY_NOTIFY_URL || "",
+  privateKey: (process.env.UWINPAY_PRIVATE_KEY || "").replace(/\\n/g, "\n"),
+  publicKey: (process.env.UWINPAY_PUBLIC_KEY || "").replace(/\\n/g, "\n"),
+  defaultCustomerName: process.env.UWINPAY_DEFAULT_NAME || "Customer",
+  defaultCustomerMobile: process.env.UWINPAY_DEFAULT_MOBILE || "9999999999",
+  defaultCustomerEmail: process.env.UWINPAY_DEFAULT_EMAIL || "customer@novapay.local",
 };
 
 function hashSecret(val) {
   return crypto.createHash("sha256").update(String(val)).digest("hex");
 }
 
+function generateApiKey() {
+  return "np_live_" + crypto.randomBytes(16).toString("hex");
+}
+
 function defaultState() {
-  const providers = [
-    {
-      id: "PRV_LOCAL_UPI",
-      name: "NovaPay Native UPI",
-      type: "UPI_H2H",
-      endpointUrl: "",
-      priority: 2,
-      enabled: true,
-      autoRoute: true,
-    },
-  ];
-
-  if (UWIN_CONFIG.merchantCode) {
-    providers.unshift({
-      id: "PRV_UWINPAY",
-      name: "UwinPay",
-      type: "UWINPAY",
-      endpointUrl: UWIN_CONFIG.baseUrl,
-      priority: 1,
-      enabled: true,
-      autoRoute: true,
-    });
-  }
-
   return {
     merchants: [
       {
@@ -98,7 +77,26 @@ function defaultState() {
         holderName: "",
       },
     },
-    providers,
+    providers: [
+      {
+        id: "PRV_UWINPAY",
+        name: "UwinPay Gateway",
+        type: "UWINPAY_RSA",
+        endpointUrl: UWINPAY_CONFIG.baseUrl,
+        priority: 1,
+        enabled: false,
+        autoRoute: true,
+      },
+      {
+        id: "PRV_LOCAL_UPI",
+        name: "NovaPay Native UPI",
+        type: "UPI_H2H",
+        endpointUrl: "",
+        priority: 2,
+        enabled: true,
+        autoRoute: true,
+      },
+    ],
     orders: [],
     transactions: [],
     withdrawals: [],
@@ -141,7 +139,7 @@ function saveState() {
     }
     fs.writeFileSync(storeFile, JSON.stringify(db, null, 2));
   } catch (_) {
-    // Ignore write error on read-only fallback
+    // Ignore write failure on restricted environments
   }
 }
 
@@ -231,6 +229,7 @@ function selectProviderForOrder(preferredProviderId) {
     id: "PRV_LOCAL_UPI",
     name: "NovaPay Native UPI",
     type: "UPI_H2H",
+    endpointUrl: "",
   };
 }
 
@@ -250,7 +249,7 @@ function recordTransaction({ merchantId, type, amount, fee, netAmount, status, r
   const tx = {
     id: "TXN" + Date.now() + Math.floor(100 + Math.random() * 900),
     merchant_id: merchantId,
-    type,
+    type, // PAYIN | PAYOUT | WITHDRAWAL
     amount: Number(amount).toFixed(2),
     fee: Number(fee || 0).toFixed(2),
     net_amount: Number(netAmount).toFixed(2),
@@ -275,12 +274,57 @@ async function sendWebhook(url, payload) {
       body: JSON.stringify(body),
     });
   } catch (_) {
-    // Ignore external webhook delivery errors in starter
+    // Ignore outbound webhook errors
+  }
+}
+
+// UwinPay SHA256withRSA signing helper
+function signUwinPayParams(params, privateKeyPem) {
+  const signingString = Object.keys(params)
+    .filter((k) => k !== "sign" && params[k] !== undefined && params[k] !== null && String(params[k]) !== "")
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join("&");
+
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(signingString, "utf8");
+  signer.end();
+  return signer.sign(privateKeyPem, "base64");
+}
+
+async function callUwinPay(endpointPath, rawParams, baseUrlOverride) {
+  const baseUrl = (baseUrlOverride || UWINPAY_CONFIG.baseUrl).replace(/\/+$/, "");
+  if (!UWINPAY_CONFIG.merchantCode || !UWINPAY_CONFIG.privateKey) {
+    return {
+      skipped: true,
+      reason: "UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY not set in environment",
+    };
+  }
+
+  const payload = {
+    ...rawParams,
+    merchant_code: UWINPAY_CONFIG.merchantCode,
+  };
+  payload.sign = signUwinPayParams(payload, UWINPAY_CONFIG.privateKey);
+
+  const res = await fetch(`${baseUrl}${endpointPath}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { code: res.status, message: text };
   }
 }
 
 async function forwardToExternalProviderIfConfigured(provider, payload) {
-  if (!provider || !provider.endpointUrl) return null;
+  if (!provider || !provider.endpointUrl || provider.type === "UWINPAY_RSA" || provider.type === "UPI_H2H") {
+    return null;
+  }
   try {
     const res = await fetch(provider.endpointUrl, {
       method: "POST",
@@ -296,12 +340,6 @@ async function forwardToExternalProviderIfConfigured(provider, payload) {
   } catch (err) {
     return { error: err.message };
   }
-}
-
-function getDefaultNotifyUrl(req) {
-  if (UWIN_CONFIG.notifyUrl) return UWIN_CONFIG.notifyUrl;
-  const host = req.get("host");
-  return host ? `https://${host}/api/callbacks/uwinpay` : "";
 }
 
 // Health check
@@ -364,79 +402,9 @@ app.post("/api/auth/login", (req, res) => {
   });
 });
 
-// UwinPay Pay-in & Payout Callback Handler
-app.post("/api/callbacks/uwinpay", async (req, res) => {
-  const { order_no, merchant_order_no, amount, status } = req.body || {};
-  const numericStatus = Number(status);
-
-  const order = db.orders.find(
-    (o) => o.merchant_order_id === merchant_order_no || o.order_id === merchant_order_no
-  );
-
-  if (order) {
-    if (numericStatus === 2 && order.status !== "PAID") {
-      order.status = "PAID";
-      order.utr = order_no || order.utr;
-      const merchant = db.merchants.find((m) => m.id === order.merchant_id);
-      const amtNum = Number(amount || order.amount);
-      const feeNum = Number(order.fee || 0);
-      const netNum = Number((amtNum - feeNum).toFixed(2));
-
-      if (merchant) {
-        merchant.balance = Number((Number(merchant.balance || 0) + netNum).toFixed(2));
-      }
-
-      recordTransaction({
-        merchantId: order.merchant_id,
-        type: "PAYIN",
-        amount: amtNum,
-        fee: feeNum,
-        netAmount: netNum,
-        status: "PAID",
-        referenceId: order_no || order.order_id,
-        meta: { order_id: order.order_id, merchant_order_no },
-      });
-      saveState();
-      await sendWebhook(order.notify_url, {
-        event: "payment.paid",
-        order_id: order.order_id,
-        merchant_order_id: order.merchant_order_id,
-        amount: order.amount,
-        utr: order.utr || "",
-        status: order.status,
-      });
-    } else if (numericStatus === -1 && order.status === "PENDING") {
-      order.status = "FAILED";
-      saveState();
-    }
-  }
-
-  const payout = db.payouts.find(
-    (p) => p.reference_id === merchant_order_no || p.payout_id === merchant_order_no
-  );
-  if (payout) {
-    if (numericStatus === 2) payout.status = "SUCCESS";
-    if (numericStatus === -1) payout.status = "FAILED";
-    saveState();
-  }
-
-  return res.status(200).send("ok");
-});
-
-// H2H Create Order
+// H2H Create Order (supports automatic routing to UwinPay or Native UPI)
 app.post("/api/h2h/create-order", async (req, res) => {
-  const {
-    amount,
-    merchant_order_id,
-    note,
-    notify_url,
-    page_url,
-    upi_id,
-    provider_id,
-    name,
-    mobile,
-    email,
-  } = req.body || {};
+  const { amount, merchant_order_id, note, notify_url, upi_id, provider_id, name, mobile, email, page_url } = req.body || {};
   const numericAmount = Number(amount);
 
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -448,7 +416,7 @@ app.post("/api/h2h/create-order", async (req, res) => {
 
   const nowSec = Math.floor(Date.now() / 1000);
   const orderId = "NP" + Date.now() + Math.floor(100 + Math.random() * 900);
-  const finalMerchantOrderId = merchant_order_id || orderId;
+  const cleanMerchantOrderNo = String(merchant_order_id || orderId).trim();
   const expiresAt = nowSec + CONFIG.ttlSeconds;
 
   const activeUpiId =
@@ -456,39 +424,41 @@ app.post("/api/h2h/create-order", async (req, res) => {
     (db.settlementAccounts.collectionBank && db.settlementAccounts.collectionBank.upiId) ||
     CONFIG.upiId;
 
-  let paymentLink = buildUpiDeeplink({
+  let deeplink = buildUpiDeeplink({
     upiId: activeUpiId,
     payeeName: CONFIG.payeeName,
     amount: numericAmount,
     orderId,
-    note: note || finalMerchantOrderId,
+    note: note || cleanMerchantOrderNo,
   });
-
-  const feeAmount = Number(((numericAmount * Number(merchant.payinRatePct || 0)) / 100).toFixed(2));
-  const netAmount = Number((numericAmount - feeAmount).toFixed(2));
 
   let upstreamResponse = null;
   let upstreamOrderNo = null;
 
-  if (provider.type === "UWINPAY" || provider.id === "PRV_UWINPAY") {
-    upstreamResponse = await createUwinPayin(
+  if (provider && provider.type === "UWINPAY_RSA") {
+    const callbackUrl =
+      notify_url ||
+      merchant.webhookUrl ||
+      (CONFIG.publicBaseUrl ? `${CONFIG.publicBaseUrl}/api/webhooks/uwinpay` : "https://example.com/notify");
+
+    upstreamResponse = await callUwinPay(
+      "/pay",
       {
-        merchant_order_no: finalMerchantOrderId,
-        name: name || merchant.name || "Customer",
-        mobile: mobile || "9999999999",
-        email: email || merchant.email || "customer@example.com",
-        amount: numericAmount,
-        notify_url: notify_url || getDefaultNotifyUrl(req),
-        page_url: page_url || "",
+        merchant_order_no: cleanMerchantOrderNo,
+        name: String(name || UWINPAY_CONFIG.defaultCustomerName),
+        mobile: String(mobile || UWINPAY_CONFIG.defaultCustomerMobile),
+        email: String(email || UWINPAY_CONFIG.defaultCustomerEmail),
+        amount: numericAmount.toFixed(2),
+        notify_url: callbackUrl,
+        ...(page_url ? { page_url: String(page_url) } : {}),
       },
-      UWIN_CONFIG
+      provider.endpointUrl
     );
+
     if (upstreamResponse && upstreamResponse.data) {
+      upstreamOrderNo = upstreamResponse.data.order_no || null;
       if (upstreamResponse.data.pay_link) {
-        paymentLink = upstreamResponse.data.pay_link;
-      }
-      if (upstreamResponse.data.order_no) {
-        upstreamOrderNo = upstreamResponse.data.order_no;
+        deeplink = upstreamResponse.data.pay_link;
       }
     }
   } else {
@@ -496,18 +466,20 @@ app.post("/api/h2h/create-order", async (req, res) => {
       event: "order.created",
       order_id: orderId,
       merchant_id: merchant.id,
-      merchant_order_id: finalMerchantOrderId,
+      merchant_order_id: cleanMerchantOrderNo,
       amount: numericAmount.toFixed(2),
       upi_id: activeUpiId,
-      deeplink: paymentLink,
+      deeplink,
     });
   }
 
+  const feeAmount = Number(((numericAmount * Number(merchant.payinRatePct || 0)) / 100).toFixed(2));
+  const netAmount = Number((numericAmount - feeAmount).toFixed(2));
+
   const order = {
     order_id: orderId,
-    upstream_order_no: upstreamOrderNo,
     merchant_id: merchant.id,
-    merchant_order_id: finalMerchantOrderId,
+    merchant_order_id: cleanMerchantOrderNo,
     amount: numericAmount.toFixed(2),
     fee: feeAmount.toFixed(2),
     net_amount: netAmount.toFixed(2),
@@ -516,10 +488,10 @@ app.post("/api/h2h/create-order", async (req, res) => {
     utr: null,
     provider_id: provider.id,
     provider_name: provider.name,
+    upstream_order_no: upstreamOrderNo,
     upstream_response: upstreamResponse,
-    deeplink: paymentLink,
-    pay_link: paymentLink,
-    qr_data: paymentLink,
+    deeplink,
+    qr_data: deeplink,
     notify_url: notify_url || merchant.webhookUrl || "",
     created_at: nowSec,
     expires_at: expiresAt,
@@ -541,7 +513,6 @@ app.post("/api/h2h/create-order", async (req, res) => {
     message: "success",
     data: {
       order_id: order.order_id,
-      upstream_order_no: order.upstream_order_no,
       merchant_id: order.merchant_id,
       merchant_order_id: order.merchant_order_id,
       amount: order.amount,
@@ -551,8 +522,8 @@ app.post("/api/h2h/create-order", async (req, res) => {
       status: order.status,
       provider_id: order.provider_id,
       provider_name: order.provider_name,
+      upstream_order_no: order.upstream_order_no,
       deeplink: order.deeplink,
-      pay_link: order.pay_link,
       qr_data: order.qr_data,
       expires_at: order.expires_at,
     },
@@ -652,6 +623,75 @@ app.post("/api/h2h/confirm", async (req, res) => {
   });
 });
 
+// UwinPay Automatic Callback Webhook (status: 0 Pending, -1 Failed, 2 Success)
+app.post("/api/webhooks/uwinpay", async (req, res) => {
+  const { order_no, merchant_order_no, amount, status } = req.body || {};
+  const numericStatus = Number(status);
+
+  const order = db.orders.find(
+    (o) =>
+      o.order_id === merchant_order_no ||
+      o.merchant_order_id === merchant_order_no ||
+      (order_no && o.upstream_order_no === order_no)
+  );
+
+  if (order) {
+    if (numericStatus === 2 && order.status !== "PAID") {
+      order.status = "PAID";
+      const merchant = db.merchants.find((m) => m.id === order.merchant_id);
+      const amountNum = Number(amount || order.amount);
+      const feeNum = Number(order.fee || 0);
+      const netNum = Number((amountNum - feeNum).toFixed(2));
+
+      if (merchant) {
+        merchant.balance = Number((Number(merchant.balance || 0) + netNum).toFixed(2));
+      }
+
+      recordTransaction({
+        merchantId: order.merchant_id,
+        type: "PAYIN",
+        amount: amountNum,
+        fee: feeNum,
+        netAmount: netNum,
+        status: "PAID",
+        referenceId: order_no || order.order_id,
+        meta: { order_id: order.order_id, merchant_order_id: order.merchant_order_id, upstream_order_no: order_no },
+      });
+      saveState();
+
+      await sendWebhook(order.notify_url, {
+        event: "payment.paid",
+        order_id: order.order_id,
+        merchant_order_id: order.merchant_order_id,
+        amount: amountNum.toFixed(2),
+        status: "PAID",
+      });
+    } else if (numericStatus === -1 && order.status === "PENDING") {
+      order.status = "FAILED";
+      saveState();
+    }
+  }
+
+  const payout = db.payouts.find(
+    (p) => p.payout_id === merchant_order_no || p.reference_id === merchant_order_no
+  );
+
+  if (payout) {
+    if (numericStatus === 2) {
+      payout.status = "SUCCESS";
+    } else if (numericStatus === -1 && payout.status !== "FAILED") {
+      payout.status = "FAILED";
+      const merchant = db.merchants.find((m) => m.id === payout.merchant_id);
+      if (merchant) {
+        merchant.balance = Number((Number(merchant.balance || 0) + Number(payout.total_debited || 0)).toFixed(2));
+      }
+    }
+    saveState();
+  }
+
+  return res.status(200).send("ok");
+});
+
 // Merchant Endpoints
 app.get("/api/merchant/me", requireAuth("merchant"), (req, res) => {
   const merchant = db.merchants.find((m) => m.id === req.session.sub);
@@ -736,7 +776,7 @@ app.post("/api/merchant/withdrawals", requireAuth("merchant"), (req, res) => {
   return res.status(201).json({ code: 200, message: "Withdrawal submitted", data: wdr });
 });
 
-// Payout API with Bank Account & IFSC
+// Payout API with Bank Account & IFSC (routes automatically via active provider / UwinPay /transfer)
 app.post("/api/v1/payouts", async (req, res) => {
   const bearer = (req.headers.authorization || "").startsWith("Bearer ")
     ? req.headers.authorization.slice(7).trim()
@@ -750,17 +790,8 @@ app.post("/api/v1/payouts", async (req, res) => {
     return res.status(401).json({ code: 401, message: "Provide valid x-api-key or merchant token" });
   }
 
-  const {
-    amount,
-    account_number,
-    ifsc,
-    beneficiary_name,
-    reference_id,
-    mode,
-    provider_id,
-    mobile,
-    email,
-  } = req.body || {};
+  const { amount, account_number, ifsc, beneficiary_name, mobile, email, reference_id, mode, provider_id, notify_url } =
+    req.body || {};
   const amt = Number(amount);
   const cleanAcc = String(account_number || "").trim();
   const cleanIfsc = String(ifsc || "").trim().toUpperCase();
@@ -790,45 +821,46 @@ app.post("/api/v1/payouts", async (req, res) => {
   merchant.balance = Number((Number(merchant.balance) - totalDebit).toFixed(2));
   const provider = selectProviderForOrder(provider_id);
   const payoutId = "PO" + Date.now() + Math.floor(100 + Math.random() * 900);
-  const finalRefId = String(reference_id || payoutId).trim();
+  const refId = String(reference_id || payoutId).trim();
 
   let upstreamResponse = null;
-  let payoutStatus = "PROCESSED";
+  if (provider && provider.type === "UWINPAY_RSA") {
+    const callbackUrl =
+      notify_url ||
+      merchant.webhookUrl ||
+      (CONFIG.publicBaseUrl ? `${CONFIG.publicBaseUrl}/api/webhooks/uwinpay` : "https://example.com/notify");
 
-  if (provider.type === "UWINPAY" || provider.id === "PRV_UWINPAY") {
-    upstreamResponse = await createUwinPayout(
+    upstreamResponse = await callUwinPay(
+      "/transfer",
       {
-        merchant_order_no: finalRefId,
+        merchant_order_no: refId,
         account_type: "default",
-        ifsc: cleanIfsc,
+        account_code: cleanIfsc,
         account_number: cleanAcc,
-        name: beneficiary_name || "Beneficiary",
-        mobile: mobile || "9999999999",
-        email: email || merchant.email || "payout@example.com",
-        amount: amt,
-        notify_url: getDefaultNotifyUrl(req),
+        name: String(beneficiary_name || UWINPAY_CONFIG.defaultCustomerName),
+        mobile: String(mobile || UWINPAY_CONFIG.defaultCustomerMobile),
+        email: String(email || UWINPAY_CONFIG.defaultCustomerEmail),
+        amount: amt.toFixed(2),
+        notify_url: callbackUrl,
         order_time: Math.floor(Date.now() / 1000),
       },
-      UWIN_CONFIG
+      provider.endpointUrl
     );
-    payoutStatus = "PROCESSING";
   } else {
     upstreamResponse = await forwardToExternalProviderIfConfigured(provider, {
       event: "payout.initiated",
       payout_id: payoutId,
-      reference_id: finalRefId,
+      reference_id: refId,
       amount: amt.toFixed(2),
       account_number: cleanAcc,
       ifsc: cleanIfsc,
-      beneficiary_name: String(beneficiary_name || "Beneficiary").trim(),
-      mode: String(mode || "IMPS").toUpperCase(),
     });
   }
 
   const payout = {
     payout_id: payoutId,
     merchant_id: merchant.id,
-    reference_id: finalRefId,
+    reference_id: refId,
     amount: amt.toFixed(2),
     fee: totalFee.toFixed(2),
     total_debited: totalDebit.toFixed(2),
@@ -839,7 +871,7 @@ app.post("/api/v1/payouts", async (req, res) => {
     provider_id: provider.id,
     provider_name: provider.name,
     upstream_response: upstreamResponse,
-    status: payoutStatus,
+    status: "PROCESSED",
     created_at: new Date().toISOString(),
   };
 
@@ -850,7 +882,7 @@ app.post("/api/v1/payouts", async (req, res) => {
     amount: amt,
     fee: totalFee,
     netAmount: totalDebit,
-    status: payoutStatus,
+    status: "PROCESSED",
     referenceId: payout.reference_id,
     meta: { payout_id: payoutId, account_number: cleanAcc, ifsc: cleanIfsc },
   });
@@ -881,21 +913,51 @@ app.get("/api/admin/overview", requireAuth("admin"), (req, res) => {
       settlementAccounts: db.settlementAccounts,
       providers: db.providers,
       recentOrdersCount: db.orders.length,
-      recentTransactions: db.transactions.slice(0, 30),
+      recentTransactions: db.transactions.slice(0, 50),
       withdrawals: db.withdrawals,
     },
   });
 });
 
-app.get("/api/admin/uwinpay/balance", requireAuth("admin"), async (req, res) => {
-  if (!UWIN_CONFIG.merchantCode || !UWIN_CONFIG.privateKey) {
-    return res.status(400).json({
-      code: 400,
-      message: "Set UWINPAY_MERCHANT_CODE and UWINPAY_PRIVATE_KEY in environment variables first",
-    });
+app.post("/api/admin/merchants", requireAuth("admin"), (req, res) => {
+  const { name, email, password, payinRatePct, payoutRatePct, payoutFlatFee } = req.body || {};
+  const cleanName = String(name || "").trim();
+  const cleanEmail = String(email || "").trim().toLowerCase();
+
+  if (!cleanName || !cleanEmail || !password) {
+    return res.status(400).json({ code: 400, message: "Name, email, and password are required" });
   }
-  const balanceRes = await queryUwinBalance(UWIN_CONFIG);
-  return res.json({ code: 200, data: balanceRes });
+  if (db.merchants.some((m) => m.email.toLowerCase() === cleanEmail)) {
+    return res.status(409).json({ code: 409, message: "Merchant email already exists" });
+  }
+
+  const newMerchant = {
+    id: "MCH_" + Math.floor(1002 + Math.random() * 8997),
+    name: cleanName,
+    email: cleanEmail,
+    passwordHash: hashSecret(String(password)),
+    apiKey: generateApiKey(),
+    webhookUrl: "",
+    balance: 0,
+    payinRatePct: Number(payinRatePct ?? 2.0),
+    payoutRatePct: Number(payoutRatePct ?? 1.0),
+    payoutFlatFee: Number(payoutFlatFee ?? 5.0),
+    status: "ACTIVE",
+  };
+
+  db.merchants.push(newMerchant);
+  saveState();
+
+  return res.status(201).json({
+    code: 200,
+    message: "Merchant created",
+    data: {
+      id: newMerchant.id,
+      name: newMerchant.name,
+      email: newMerchant.email,
+      apiKey: newMerchant.apiKey,
+    },
+  });
 });
 
 app.patch("/api/admin/merchants/:id/rates", requireAuth("admin"), (req, res) => {
@@ -915,6 +977,30 @@ app.patch("/api/admin/merchants/:id/rates", requireAuth("admin"), (req, res) => 
 
   saveState();
   return res.json({ code: 200, message: "Merchant settings updated", data: merchant });
+});
+
+app.patch("/api/admin/withdrawals/:id", requireAuth("admin"), (req, res) => {
+  const wdr = db.withdrawals.find((w) => w.id === req.params.id);
+  if (!wdr) return res.status(404).json({ code: 404, message: "Withdrawal not found" });
+
+  const nextStatus = String((req.body && req.body.status) || "").toUpperCase();
+  if (!["APPROVED", "REJECTED"].includes(nextStatus)) {
+    return res.status(400).json({ code: 400, message: "Status must be APPROVED or REJECTED" });
+  }
+
+  if (nextStatus === "REJECTED" && wdr.status !== "REJECTED") {
+    const merchant = db.merchants.find((m) => m.id === wdr.merchant_id);
+    if (merchant) {
+      merchant.balance = Number((Number(merchant.balance || 0) + Number(wdr.amount || 0)).toFixed(2));
+    }
+  }
+
+  wdr.status = nextStatus;
+  const tx = db.transactions.find((t) => t.reference_id === wdr.id && t.type === "WITHDRAWAL");
+  if (tx) tx.status = nextStatus;
+
+  saveState();
+  return res.json({ code: 200, message: `Withdrawal ${nextStatus}`, data: wdr });
 });
 
 app.put("/api/admin/settlement-accounts", requireAuth("admin"), (req, res) => {
@@ -942,7 +1028,7 @@ app.post("/api/admin/providers", requireAuth("admin"), (req, res) => {
   const provider = {
     id: "PRV_" + Date.now(),
     name: String(name).trim(),
-    type: String(type || "EXTERNAL_GATEWAY").trim(),
+    type: String(type || "UWINPAY_RSA").trim(),
     endpointUrl: String(endpointUrl || "").trim(),
     priority: Number(priority || db.providers.length + 1),
     enabled: enabled !== false,
@@ -963,7 +1049,7 @@ app.patch("/api/admin/providers/:id", requireAuth("admin"), (req, res) => {
   return res.json({ code: 200, message: "Provider updated", data: provider });
 });
 
-// Checkout fallback
+// SPA / Checkout fallback
 app.use((req, res) => {
   res.sendFile(path.join(publicDir, "index.html"), (err) => {
     if (err && !res.headersSent) {
