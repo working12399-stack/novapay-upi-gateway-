@@ -5,17 +5,34 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-const PORT = process.env.PORT || 3000;
-const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, "");
-const UPI_VPA = process.env.UPI_VPA || "yourname@upi";
-const PAYEE_NAME = process.env.PAYEE_NAME || "NovaPay";
-const WEBHOOK_SECRET =
+const PORT = process.env.PORT || 10000;
+const UPI_VPA = (process.env.PAYEE_VPA || process.env.UPI_VPA || "yourname@upi").trim();
+const PAYEE_NAME = (process.env.PAYEE_NAME || "NovaPay").trim();
+const WEBHOOK_SECRET = (
   process.env.WEBHOOK_SECRET ||
   process.env.NOVAPAY_WEBHOOK_SECRET ||
-  "change_this_webhook_secret";
+  process.env.MERCHANT_WEBHOOK_SECRET ||
+  "change_this_webhook_secret"
+).trim();
 
 const orders = new Map();
 const payouts = new Map();
+
+function getBaseUrl(req) {
+  const envUrl = String(process.env.PUBLIC_BASE_URL || "").trim();
+  if (envUrl && !/localhost|127\.0\.0\.1/i.test(envUrl)) {
+    return envUrl.replace(/\/+$/, "");
+  }
+  const forwardedProto = String(req.headers["x-forwarded-proto"] || "")
+    .split(",")[0]
+    .trim();
+  const proto = forwardedProto || req.protocol || "https";
+  const host = req.get("host");
+  if (host) {
+    return `${proto}://${host}`.replace(/\/+$/, "");
+  }
+  return `http://localhost:${PORT}`;
+}
 
 function signPayload(payload, secret) {
   const canonical = Object.keys(payload)
@@ -28,14 +45,23 @@ function signPayload(payload, secret) {
 
 function buildUpiIntent(amount, orderId, note, vpaOverride) {
   const params = new URLSearchParams({
-    pa: (vpaOverride || UPI_VPA).trim(),
+    pa: String(vpaOverride || UPI_VPA).trim(),
     pn: PAYEE_NAME,
     am: Number(amount).toFixed(2),
     cu: "INR",
-    tr: orderId,
-    tn: note || `Order ${orderId}`,
+    tr: String(orderId),
+    tn: String(note || `Order ${orderId}`),
   });
   return `upi://pay?${params.toString()}`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 async function sendWebhook(order) {
@@ -64,25 +90,37 @@ async function sendWebhook(order) {
 }
 
 function renderCheckoutPage(req, res) {
-  const orderId = String(req.query.order_id || "");
+  const baseUrl = getBaseUrl(req);
+  const orderId = String(req.query.order_id || "").trim();
   const fallbackAmount = Number(req.query.amount || 0);
-  const existing = orders.get(orderId);
+  const existing = orderId ? orders.get(orderId) : null;
+
+  const resolvedOrderId = orderId || `NP${Date.now()}`;
+  const resolvedAmount =
+    existing
+      ? existing.amount
+      : fallbackAmount > 0
+      ? fallbackAmount.toFixed(2)
+      : "100.00";
+  const resolvedVpa = existing ? existing.upi_vpa : UPI_VPA;
+  const resolvedUpiIntent = existing
+    ? existing.upi_intent
+    : buildUpiIntent(resolvedAmount, resolvedOrderId, "NovaPay Checkout", resolvedVpa);
 
   const order = existing || {
-    order_id: orderId || `NP${Date.now()}`,
+    order_id: resolvedOrderId,
     merchant_order_id: String(req.query.merchant_order_id || ""),
-    amount: fallbackAmount > 0 ? fallbackAmount.toFixed(2) : "100.00",
-    upi_vpa: UPI_VPA,
-    upi_intent: buildUpiIntent(
-      fallbackAmount > 0 ? fallbackAmount : 100,
-      orderId || "ORDER",
-      "NovaPay Checkout"
-    ),
+    amount: resolvedAmount,
+    note: "NovaPay Checkout",
+    upi_vpa: resolvedVpa,
+    upi_intent: resolvedUpiIntent,
+    checkout_url: `${baseUrl}/pay?order_id=${encodeURIComponent(resolvedOrderId)}`,
+    notify_url: "",
     status: "PENDING",
     utr: "",
   };
 
-  if (!existing && orderId) {
+  if (!existing) {
     orders.set(order.order_id, order);
   }
 
@@ -114,8 +152,8 @@ function renderCheckoutPage(req, res) {
 <body>
   <div class="box">
     <div class="label">Amount Payable</div>
-    <div class="amount">₹${order.amount}</div>
-    <div class="label">Order ID: <strong>${order.order_id}</strong> | Status: <strong id="st">${order.status}</strong></div>
+    <div class="amount">₹${escapeHtml(order.amount)}</div>
+    <div class="label">Order ID: <strong>${escapeHtml(order.order_id)}</strong> | Status: <strong id="st">${escapeHtml(order.status)}</strong></div>
     <div class="label" style="margin-top:4px;">Please fill in UTR after successful payment</div>
     <div style="font-weight:700; margin-top:8px;">Use Mobile Scan QR To Pay</div>
 
@@ -128,7 +166,7 @@ function renderCheckoutPage(req, res) {
     <a class="app-btn" id="phonepeLink" href="#"><span>PhonePe</span><span>↗</span></a>
     <a class="app-btn" id="anyUpiLink" href="#"><span>UPI App (GPay / BHIM / Any)</span><span>↗</span></a>
 
-    <input type="text" id="utrInput" placeholder="Enter 12-digit UTR after payment" value="${order.utr || ""}" />
+    <input type="text" id="utrInput" placeholder="Enter 12-digit UTR after payment" value="${escapeHtml(order.utr || "")}" />
     <button type="button" class="pay-btn" id="confirmPayBtn">Confirm Payment &amp; Notify</button>
 
     <div id="msg" class="status" style="display:none;"></div>
@@ -180,12 +218,14 @@ app.get("/", (req, res) => {
   if (req.query.order_id || req.query.amount) {
     return renderCheckoutPage(req, res);
   }
-  res.json({
+  return res.json({
     code: 200,
     service: "NovaPay Gateway",
     status: "running",
   });
 });
+
+app.get("/pay", renderCheckoutPage);
 
 app.get("/api/h2h/order/:order_id", (req, res) => {
   const order = orders.get(req.params.order_id);
@@ -201,18 +241,20 @@ app.post("/api/h2h/create-order", (req, res) => {
     return res.status(400).json({ code: 400, message: "Invalid amount" });
   }
 
+  const baseUrl = getBaseUrl(req);
   const orderId = `NP${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
   const merchantOrderId = req.body.merchant_order_id || orderId;
   const note = req.body.note || `Order ${orderId}`;
-  const upiIntent = buildUpiIntent(amount, orderId, note, req.body.upi_id);
-  const checkoutUrl = `${PUBLIC_BASE_URL}/pay?order_id=${encodeURIComponent(orderId)}`;
+  const vpa = (req.body.upi_id || req.body.payee_vpa || UPI_VPA).trim();
+  const upiIntent = buildUpiIntent(amount, orderId, note, vpa);
+  const checkoutUrl = `${baseUrl}/pay?order_id=${encodeURIComponent(orderId)}`;
 
   const order = {
     order_id: orderId,
     merchant_order_id: merchantOrderId,
     amount: amount.toFixed(2),
     note,
-    upi_vpa: (req.body.upi_id || UPI_VPA).trim(),
+    upi_vpa: vpa,
     upi_intent: upiIntent,
     checkout_url: checkoutUrl,
     notify_url: req.body.notify_url || "",
@@ -289,8 +331,6 @@ app.post("/api/v1/payouts", (req, res) => {
     data: payout,
   });
 });
-
-app.get("/pay", renderCheckoutPage);
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`NovaPay listening on ${PORT}`);
