@@ -29,7 +29,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      font-size: 14px;
+      font-size: 13px;
     }
 
     .hidden {
@@ -89,18 +89,18 @@
       font-size: 12px;
       font-weight: 600;
       color: #374151;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
     input, select, textarea {
       width: 100%;
-      padding: 9px 11px;
+      padding: 8px 10px;
       border: 1px solid #d1d5db;
-      border-radius: 6px;
-      font-size: 13px;
+      border-radius: 5px;
+      font-size: 12px;
       color: var(--text);
       background: #fff;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     input:focus, select:focus, textarea:focus {
@@ -114,10 +114,10 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 9px 14px;
+      padding: 8px 13px;
       border: none;
-      border-radius: 6px;
-      font-size: 13px;
+      border-radius: 5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s ease;
@@ -126,24 +126,20 @@
     .btn-primary {
       background: var(--primary);
       color: #fff;
-      width: 100%;
     }
 
     .btn-primary:hover {
       background: var(--primary-hover);
     }
 
-    .btn-sm {
-      padding: 6px 11px;
-      font-size: 12px;
-      width: auto;
+    .btn-full {
+      width: 100%;
     }
 
     .btn-outline {
       background: #fff;
       color: var(--text);
       border: 1px solid #d1d5db;
-      width: auto;
     }
 
     .btn-outline:hover {
@@ -153,14 +149,13 @@
     .btn-success {
       background: var(--success);
       color: #fff;
-      width: auto;
     }
 
     .alert {
       padding: 10px 12px;
       border-radius: 6px;
       font-size: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .alert-error {
@@ -200,43 +195,28 @@
     }
 
     .nav-title {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
-      color: #4b5563;
-      padding: 12px 14px 6px;
+      color: #6b7280;
+      padding: 12px 14px 5px;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-    }
-
-    .nav-group-btn {
-      width: 100%;
-      background: none;
-      border: none;
-      padding: 9px 14px;
-      text-align: left;
-      font-size: 13px;
-      font-weight: 600;
-      color: #374151;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      cursor: pointer;
-    }
-
-    .nav-group-btn:hover {
-      background: #f9fafb;
     }
 
     .nav-item {
       width: 100%;
       background: none;
       border: none;
-      padding: 8px 14px 8px 28px;
+      padding: 8px 14px 8px 26px;
       text-align: left;
       font-size: 13px;
       color: #4b5563;
       cursor: pointer;
       display: block;
+    }
+
+    .nav-item:first-of-type {
+      padding-left: 14px;
     }
 
     .nav-item:hover {
@@ -275,34 +255,35 @@
       gap: 10px;
       font-weight: 700;
       color: var(--primary);
+      font-size: 15px;
     }
 
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
       font-size: 12px;
       color: var(--muted);
       flex-wrap: wrap;
     }
 
     .content {
-      padding: 16px;
+      padding: 14px 16px;
       flex: 1;
     }
 
     .breadcrumb {
       font-size: 12px;
       color: var(--muted);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 16px;
-      margin-bottom: 16px;
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
     }
 
     .panel-title {
@@ -310,20 +291,20 @@
       font-weight: 700;
       color: #374151;
       padding-bottom: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       border-bottom: 1px solid #f3f4f6;
     }
 
     .cards-row {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
     }
 
     .metric-box {
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 14px 12px;
+      border-radius: 5px;
+      padding: 12px 10px;
       text-align: center;
       background: #fafafa;
     }
@@ -331,18 +312,65 @@
     .metric-label {
       font-size: 12px;
       color: var(--muted);
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
 
     .metric-value {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       color: #111827;
     }
 
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px 16px;
+      align-items: end;
+    }
+
+    .filter-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .filter-field label {
+      min-width: 96px;
+      margin: 0;
+      font-weight: 500;
+      color: #4b5563;
+    }
+
+    .filter-field input,
+    .filter-field select {
+      margin: 0;
+      flex: 1;
+    }
+
+    .date-range-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      flex-wrap: wrap;
+    }
+
+    .date-range-inline input {
+      min-width: 135px;
+      flex: 1;
+    }
+
+    .filter-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
     .form-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 12px;
     }
 
@@ -356,6 +384,7 @@
       padding: 9px 10px;
       border-bottom: 1px solid #e5e7eb;
       text-align: left;
+      white-space: nowrap;
     }
 
     th {
@@ -366,6 +395,39 @@
 
     .table-wrap {
       overflow-x: auto;
+    }
+
+    .pagination-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      font-size: 12px;
+      color: #4b5563;
+    }
+
+    .pagination-bar select,
+    .pagination-bar input {
+      width: auto;
+      margin: 0;
+      padding: 4px 8px;
+    }
+
+    .page-num {
+      padding: 4px 8px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      background: #fff;
+      cursor: pointer;
+    }
+
+    .page-num.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      font-weight: 700;
     }
 
     .status-pill {
@@ -391,7 +453,7 @@
     .mono-box {
       background: #f9fafb;
       border: 1px solid #e5e7eb;
-      border-radius: 6px;
+      border-radius: 5px;
       padding: 10px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 11px;
@@ -446,7 +508,7 @@
         <label for="loginPassword">Password</label>
         <input id="loginPassword" type="password" value="Merchant@12345" required />
 
-        <button type="submit" class="btn btn-primary" id="loginSubmitBtn">Login</button>
+        <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Login</button>
       </form>
     </div>
   </div>
@@ -458,7 +520,7 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-header">
         <span style="font-weight:700; font-size:13px;">Navigation</span>
-        <button type="button" class="btn btn-outline btn-sm" id="toggleSidebarBtn">☰</button>
+        <button type="button" class="btn btn-outline" id="toggleSidebarBtn">☰</button>
       </div>
 
       <button type="button" class="nav-item active" data-page="home">Home</button>
@@ -481,7 +543,7 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button type="button" class="btn btn-outline btn-sm" id="mobileMenuBtn">☰</button>
+          <button type="button" class="btn btn-outline" id="mobileMenuBtn">☰</button>
           <span>NOVAPAY</span>
         </div>
         <div class="topbar-right">
@@ -489,7 +551,7 @@
           <span>India Time</span>
           <span id="clockText"></span>
           <strong id="merchantBadge">Merchant</strong>
-          <button type="button" class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
+          <button type="button" class="btn btn-outline" id="logoutBtn">Logout</button>
         </div>
       </header>
 
@@ -543,6 +605,95 @@
         <!-- PAYIN ORDERS -->
         <section id="page-payin-orders" class="page hidden">
           <div class="panel">
+            <div class="filter-grid">
+              <div class="filter-field">
+                <label for="piFilterOrderNo">Merchant Order No</label>
+                <input id="piFilterOrderNo" type="text" placeholder="Enter order no" />
+              </div>
+              <div class="filter-field">
+                <label for="piFilterStatus">Status</label>
+                <select id="piFilterStatus">
+                  <option value="">Please Sel</option>
+                  <option value="PAID">PAID</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="EXPIRED">EXPIRED</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="filter-field" style="max-width: 560px;">
+              <label>Created At</label>
+              <div class="date-range-inline">
+                <input id="piStartDate" type="text" value="2026-12-14 00:00:00" />
+                <span>To</span>
+                <input id="piEndDate" type="text" value="2026-12-14 23:59:59" />
+              </div>
+            </div>
+
+            <div class="filter-actions">
+              <button type="button" class="btn btn-primary" id="piSearchBtn">Search</button>
+              <button type="button" class="btn btn-outline" id="piResetBtn">Reset</button>
+              <button type="button" class="btn btn-outline" id="piExportBtn">Export</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="cards-row">
+              <div class="metric-box">
+                <div class="metric-label">Total Orders</div>
+                <div class="metric-value" id="piTotalOrders">0</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Successful Orders</div>
+                <div class="metric-value" id="piSuccessOrders">0</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Successful Amount</div>
+                <div class="metric-value" id="piSuccessAmount">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Success Fees</div>
+                <div class="metric-value" id="piSuccessFees">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Success Rate</div>
+                <div class="metric-value" id="piSuccessRate">0%</div>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="margin-top: 12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Merchant Order No</th>
+                    <th>Platform Order No</th>
+                    <th>Amount</th>
+                    <th>Fee</th>
+                    <th>Margin</th>
+                    <th>Status</th>
+                    <th>Identifier</th>
+                  </tr>
+                </thead>
+                <tbody id="payinTableBody">
+                  <tr><td colspan="7" style="text-align:center; color:var(--muted);">No Data</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar">
+              <span id="piTotalLabel">Total 0</span>
+              <select id="piPageSize">
+                <option value="10" selected>10/page</option>
+                <option value="20">20/page</option>
+                <option value="50">50/page</option>
+              </select>
+              <div id="piPageButtons" style="display:flex; gap:4px;"></div>
+              <span>Go to</span>
+              <input id="piGotoInput" type="number" min="1" value="1" />
+            </div>
+          </div>
+
+          <div class="panel">
             <div class="panel-title">Create Test Payin Order</div>
             <form id="createPayinForm" class="form-grid">
               <div>
@@ -558,35 +709,111 @@
                 <input id="payinNote" type="text" value="NovaPay Checkout" />
               </div>
               <div style="display:flex; align-items:flex-end;">
-                <button type="submit" class="btn btn-primary">Create Order &amp; Deeplink</button>
+                <button type="submit" class="btn btn-primary btn-full">Create Order &amp; Deeplink</button>
               </div>
             </form>
             <div id="payinDeeplinkBox" class="mono-box hidden" style="margin-top:8px;"></div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-title">Payin Orders</div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Order ID</th>
-                    <th>Merchant Order No</th>
-                    <th>Amount</th>
-                    <th>Fee</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="payinTableBody">
-                  <tr><td colspan="5">No payin orders found.</td></tr>
-                </tbody>
-              </table>
-            </div>
           </div>
         </section>
 
         <!-- PAYOUT ORDERS -->
         <section id="page-payout-orders" class="page hidden">
+          <div class="panel">
+            <div class="filter-grid">
+              <div class="filter-field">
+                <label for="poFilterOrderNo">Merchant Order No</label>
+                <input id="poFilterOrderNo" type="text" placeholder="Enter order no" />
+              </div>
+              <div class="filter-field">
+                <label for="poFilterStatus">Status</label>
+                <select id="poFilterStatus">
+                  <option value="">Please Sel</option>
+                  <option value="PROCESSED">PROCESSED</option>
+                  <option value="SUCCESS">SUCCESS</option>
+                  <option value="FAILED">FAILED</option>
+                </select>
+              </div>
+              <div class="filter-field">
+                <label for="poFilterReversal">Reversal Status</label>
+                <select id="poFilterReversal">
+                  <option value="ALL">All</option>
+                  <option value="NONE">None</option>
+                  <option value="REVERSED">Reversed</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="filter-field" style="max-width: 560px;">
+              <label>Created At</label>
+              <div class="date-range-inline">
+                <input id="poStartDate" type="text" value="2026-12-14 00:00:00" />
+                <span>To</span>
+                <input id="poEndDate" type="text" value="2026-12-14 23:59:59" />
+              </div>
+            </div>
+
+            <div class="filter-actions">
+              <button type="button" class="btn btn-primary" id="poSearchBtn">Search</button>
+              <button type="button" class="btn btn-outline" id="poResetBtn">Reset</button>
+              <button type="button" class="btn btn-outline" id="poExportBtn">Export</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="cards-row">
+              <div class="metric-box">
+                <div class="metric-label">Total Orders</div>
+                <div class="metric-value" id="poTotalOrders">0</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Successful Orders</div>
+                <div class="metric-value" id="poSuccessOrders">0</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Successful Amount</div>
+                <div class="metric-value" id="poSuccessAmount">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Success Fees</div>
+                <div class="metric-value" id="poSuccessFees">0.00</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Success Rate</div>
+                <div class="metric-value" id="poSuccessRate">0%</div>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="margin-top: 12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Platform Order No</th>
+                    <th>Merchant Order No</th>
+                    <th>Amount</th>
+                    <th>Fee</th>
+                    <th>Status</th>
+                    <th>Review Status</th>
+                  </tr>
+                </thead>
+                <tbody id="payoutTableBody">
+                  <tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar">
+              <span id="poTotalLabel">Total 0</span>
+              <select id="poPageSize">
+                <option value="10" selected>10/page</option>
+                <option value="20">20/page</option>
+                <option value="50">50/page</option>
+              </select>
+              <div id="poPageButtons" style="display:flex; gap:4px;"></div>
+              <span>Go to</span>
+              <input id="poGotoInput" type="number" min="1" value="1" />
+            </div>
+          </div>
+
           <div class="panel">
             <div class="panel-title">Create Bank Payout (Account + IFSC)</div>
             <form id="payoutForm" class="form-grid">
@@ -623,27 +850,6 @@
               </div>
             </form>
           </div>
-
-          <div class="panel">
-            <div class="panel-title">Payout Orders</div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Payout ID</th>
-                    <th>Beneficiary</th>
-                    <th>Account / IFSC</th>
-                    <th>Amount</th>
-                    <th>Fee</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="payoutTableBody">
-                  <tr><td colspan="6">No payout orders found.</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
         </section>
 
         <!-- WITHDRAWALS -->
@@ -672,7 +878,7 @@
                 <input id="wdIfsc" type="text" maxlength="11" placeholder="SBIN0000123" required />
               </div>
               <div style="display:flex; align-items:flex-end;">
-                <button type="submit" class="btn btn-primary">Submit Withdrawal</button>
+                <button type="submit" class="btn btn-primary btn-full">Submit Withdrawal</button>
               </div>
             </form>
           </div>
@@ -691,7 +897,7 @@
                   </tr>
                 </thead>
                 <tbody id="withdrawalTableBody">
-                  <tr><td colspan="5">No withdrawals found.</td></tr>
+                  <tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>
                 </tbody>
               </table>
             </div>
@@ -714,7 +920,7 @@
                   </tr>
                 </thead>
                 <tbody id="settlementTableBody">
-                  <tr><td colspan="5">No settlement records found.</td></tr>
+                  <tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>
                 </tbody>
               </table>
             </div>
@@ -738,7 +944,7 @@
                   </tr>
                 </thead>
                 <tbody id="fundTableBody">
-                  <tr><td colspan="6">No fund records found.</td></tr>
+                  <tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>
                 </tbody>
               </table>
             </div>
@@ -770,7 +976,7 @@
             <form id="webhookForm">
               <label for="webhookUrl">Webhook Callback URL</label>
               <input id="webhookUrl" type="url" placeholder="https://example.com/webhook" />
-              <button type="submit" class="btn btn-primary btn-sm">Save Webhook URL</button>
+              <button type="submit" class="btn btn-primary">Save Webhook URL</button>
             </form>
           </div>
         </section>
@@ -781,7 +987,7 @@
             <div class="panel-title">API Keys &amp; Integration</div>
             <label for="apiKeyField">Merchant API Key (x-api-key)</label>
             <input id="apiKeyField" type="text" readonly />
-            <button type="button" class="btn btn-outline btn-sm" id="copyApiKeyBtn" style="margin-bottom:14px;">Copy API Key</button>
+            <button type="button" class="btn btn-outline" id="copyApiKeyBtn" style="margin-bottom:14px;">Copy API Key</button>
 
             <label>Payout API Request Example (POST /api/v1/payouts)</label>
             <div id="apiSnippetBox" class="mono-box"></div>
@@ -805,6 +1011,8 @@
     const TOKEN_KEY = "novapay_merchant_portal_token";
     let currentMerchant = null;
     let currentTxData = { transactions: [], withdrawals: [], payouts: [] };
+    let piPage = 1;
+    let poPage = 1;
 
     const loginView = document.getElementById("loginView");
     const portalView = document.getElementById("portalView");
@@ -900,9 +1108,164 @@
       drawerBackdrop.classList.remove("open");
     });
 
+    function getFilteredPayins() {
+      const orderNo = document.getElementById("piFilterOrderNo").value.trim().toLowerCase();
+      const status = document.getElementById("piFilterStatus").value;
+      const allPayins = (currentTxData.transactions || []).filter((t) => t.type === "PAYIN");
+
+      return allPayins.filter((p) => {
+        const mOrder = String((p.meta && p.meta.merchant_order_id) || p.reference_id || "").toLowerCase();
+        if (orderNo && !mOrder.includes(orderNo) && !String(p.id).toLowerCase().includes(orderNo)) {
+          return false;
+        }
+        if (status && String(p.status).toUpperCase() !== status) {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    function getFilteredPayouts() {
+      const orderNo = document.getElementById("poFilterOrderNo").value.trim().toLowerCase();
+      const status = document.getElementById("poFilterStatus").value;
+      const reversal = document.getElementById("poFilterReversal").value;
+      const allPayouts = currentTxData.payouts || [];
+
+      return allPayouts.filter((po) => {
+        const mOrder = String(po.reference_id || po.payout_id || "").toLowerCase();
+        if (orderNo && !mOrder.includes(orderNo) && !String(po.payout_id).toLowerCase().includes(orderNo)) {
+          return false;
+        }
+        if (status && String(po.status).toUpperCase() !== status) {
+          return false;
+        }
+        if (reversal === "REVERSED" && String(po.status).toUpperCase() !== "FAILED") {
+          return false;
+        }
+        if (reversal === "NONE" && String(po.status).toUpperCase() === "FAILED") {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    function renderPagination(totalItems, pageSize, currentPage, buttonsElId, totalLabelId, onSelectPage) {
+      const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+      const safePage = Math.min(Math.max(1, currentPage), totalPages);
+      document.getElementById(totalLabelId).textContent = `Total ${totalItems}`;
+
+      const container = document.getElementById(buttonsElId);
+      container.innerHTML = "";
+      for (let i = 1; i <= totalPages; i++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `page-num ${i === safePage ? "active" : ""}`;
+        btn.textContent = String(i);
+        btn.addEventListener("click", () => onSelectPage(i));
+        container.appendChild(btn);
+      }
+      return safePage;
+    }
+
+    function renderPayinOrders() {
+      const filtered = getFilteredPayins();
+      const total = filtered.length;
+      const paidList = filtered.filter((p) => String(p.status).toUpperCase() === "PAID");
+      const successAmount = paidList.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+      const successFees = paidList.reduce((acc, p) => acc + Number(p.fee || 0), 0);
+      const rate = total > 0 ? ((paidList.length / total) * 100).toFixed(0) : "0";
+
+      document.getElementById("piTotalOrders").textContent = String(total);
+      document.getElementById("piSuccessOrders").textContent = String(paidList.length);
+      document.getElementById("piSuccessAmount").textContent = successAmount.toFixed(2);
+      document.getElementById("piSuccessFees").textContent = successFees.toFixed(2);
+      document.getElementById("piSuccessRate").textContent = `${rate}%`;
+
+      const pageSize = Number(document.getElementById("piPageSize").value || 10);
+      piPage = renderPagination(total, pageSize, piPage, "piPageButtons", "piTotalLabel", (p) => {
+        piPage = p;
+        renderPayinOrders();
+      });
+
+      const slice = filtered.slice((piPage - 1) * pageSize, piPage * pageSize);
+      const tbody = document.getElementById("payinTableBody");
+      tbody.innerHTML = slice.length
+        ? slice
+            .map(
+              (p) => `<tr>
+                <td>${(p.meta && p.meta.merchant_order_id) || p.reference_id || "-"}</td>
+                <td>${p.id}</td>
+                <td>${p.amount}</td>
+                <td>${p.fee}</td>
+                <td>${p.net_amount}</td>
+                <td><span class="status-pill ok">${p.status}</span></td>
+                <td>${p.reference_id || "-"}</td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="7" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
+    }
+
+    function renderPayoutOrders() {
+      const filtered = getFilteredPayouts();
+      const total = filtered.length;
+      const okList = filtered.filter((p) => ["PROCESSED", "SUCCESS"].includes(String(p.status).toUpperCase()));
+      const successAmount = okList.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+      const successFees = okList.reduce((acc, p) => acc + Number(p.fee || 0), 0);
+      const rate = total > 0 ? ((okList.length / total) * 100).toFixed(0) : "0";
+
+      document.getElementById("poTotalOrders").textContent = String(total);
+      document.getElementById("poSuccessOrders").textContent = String(okList.length);
+      document.getElementById("poSuccessAmount").textContent = successAmount.toFixed(2);
+      document.getElementById("poSuccessFees").textContent = successFees.toFixed(2);
+      document.getElementById("poSuccessRate").textContent = `${rate}%`;
+
+      const pageSize = Number(document.getElementById("poPageSize").value || 10);
+      poPage = renderPagination(total, pageSize, poPage, "poPageButtons", "poTotalLabel", (p) => {
+        poPage = p;
+        renderPayoutOrders();
+      });
+
+      const slice = filtered.slice((poPage - 1) * pageSize, poPage * pageSize);
+      const tbody = document.getElementById("payoutTableBody");
+      tbody.innerHTML = slice.length
+        ? slice
+            .map(
+              (po) => `<tr>
+                <td>${po.payout_id}</td>
+                <td>${po.reference_id || po.payout_id}</td>
+                <td>${po.amount}</td>
+                <td>${po.fee}</td>
+                <td><span class="status-pill ok">${po.status}</span></td>
+                <td>Auto Approved</td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
+    }
+
+    function exportCsv(filename, rows) {
+      if (!rows.length) {
+        showNotice("No rows available to export.", true);
+        return;
+      }
+      const headers = Object.keys(rows[0]);
+      const csv = [
+        headers.join(","),
+        ...rows.map((r) => headers.map((h) => JSON.stringify(r[h] ?? "")).join(",")),
+      ].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     function renderDashboard() {
       const m = currentMerchant || {};
-      const { transactions = [], withdrawals = [], payouts = [] } = currentTxData;
+      const { transactions = [], withdrawals = [] } = currentTxData;
 
       document.getElementById("merchantBadge").textContent = m.name || "Merchant";
       document.getElementById("statBalance").textContent = Number(m.balance || 0).toFixed(2);
@@ -946,39 +1309,9 @@
         2
       );
 
-      // Payin rows from PAYIN transactions
-      const payins = transactions.filter((t) => t.type === "PAYIN");
-      document.getElementById("payinTableBody").innerHTML = payins.length
-        ? payins
-            .map(
-              (p) => `<tr>
-                <td>${p.id}</td>
-                <td>${(p.meta && p.meta.merchant_order_id) || p.reference_id || "-"}</td>
-                <td>${p.amount}</td>
-                <td>${p.fee}</td>
-                <td><span class="status-pill ok">${p.status}</span></td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="5">No payin orders found.</td></tr>`;
+      renderPayinOrders();
+      renderPayoutOrders();
 
-      // Payout rows
-      document.getElementById("payoutTableBody").innerHTML = payouts.length
-        ? payouts
-            .map(
-              (po) => `<tr>
-                <td>${po.payout_id}</td>
-                <td>${po.beneficiary_name}</td>
-                <td>${po.account_number} / ${po.ifsc}</td>
-                <td>${po.amount}</td>
-                <td>${po.fee}</td>
-                <td><span class="status-pill ok">${po.status}</span></td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="6">No payout orders found.</td></tr>`;
-
-      // Withdrawal rows
       document.getElementById("withdrawalTableBody").innerHTML = withdrawals.length
         ? withdrawals
             .map(
@@ -991,9 +1324,8 @@
               </tr>`
             )
             .join("")
-        : `<tr><td colspan="5">No withdrawals found.</td></tr>`;
+        : `<tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
 
-      // Settlement rows
       document.getElementById("settlementTableBody").innerHTML = withdrawals.length
         ? withdrawals
             .map(
@@ -1006,9 +1338,8 @@
               </tr>`
             )
             .join("")
-        : `<tr><td colspan="5">No settlement records found.</td></tr>`;
+        : `<tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
 
-      // Fund ledger rows
       document.getElementById("fundTableBody").innerHTML = transactions.length
         ? transactions
             .map(
@@ -1022,7 +1353,7 @@
               </tr>`
             )
             .join("")
-        : `<tr><td colspan="6">No fund records found.</td></tr>`;
+        : `<tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
     }
 
     async function loadPortalData() {
@@ -1032,6 +1363,52 @@
       currentTxData = txRes.data || { transactions: [], withdrawals: [], payouts: [] };
       renderDashboard();
     }
+
+    // Filter listeners
+    document.getElementById("piSearchBtn").addEventListener("click", () => {
+      piPage = 1;
+      renderPayinOrders();
+    });
+    document.getElementById("piResetBtn").addEventListener("click", () => {
+      document.getElementById("piFilterOrderNo").value = "";
+      document.getElementById("piFilterStatus").value = "";
+      piPage = 1;
+      renderPayinOrders();
+    });
+    document.getElementById("piExportBtn").addEventListener("click", () => {
+      exportCsv("novapay-payin-orders.csv", getFilteredPayins());
+    });
+    document.getElementById("piPageSize").addEventListener("change", () => {
+      piPage = 1;
+      renderPayinOrders();
+    });
+    document.getElementById("piGotoInput").addEventListener("change", (e) => {
+      piPage = Number(e.target.value || 1);
+      renderPayinOrders();
+    });
+
+    document.getElementById("poSearchBtn").addEventListener("click", () => {
+      poPage = 1;
+      renderPayoutOrders();
+    });
+    document.getElementById("poResetBtn").addEventListener("click", () => {
+      document.getElementById("poFilterOrderNo").value = "";
+      document.getElementById("poFilterStatus").value = "";
+      document.getElementById("poFilterReversal").value = "ALL";
+      poPage = 1;
+      renderPayoutOrders();
+    });
+    document.getElementById("poExportBtn").addEventListener("click", () => {
+      exportCsv("novapay-payout-orders.csv", getFilteredPayouts());
+    });
+    document.getElementById("poPageSize").addEventListener("change", () => {
+      poPage = 1;
+      renderPayoutOrders();
+    });
+    document.getElementById("poGotoInput").addEventListener("change", (e) => {
+      poPage = Number(e.target.value || 1);
+      renderPayoutOrders();
+    });
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
