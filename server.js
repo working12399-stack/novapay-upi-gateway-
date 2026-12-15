@@ -4,12 +4,12 @@ import fs from "fs";
 import path from "path";
 
 const app = express();
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Headers", "Content-Type");
+  res.header("Access-Control-Allow-Headers", "Content-Type, x-api-key, Authorization");
   next();
 });
 
@@ -18,11 +18,18 @@ const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
 const DEFAULT_UPI_VPA = (process.env.UPI_VPA || "yourname@upi").trim();
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "NovoPay UPI").trim();
 const DEFAULT_GATEWAY_URL = (
-  process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
+  process.env.GATEWAY_URL || "https://novopay-upi-gateway.onrender.com"
 ).trim().replace(/\/+$/, "");
 const DEFAULT_WEBHOOK_URL = (
   process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
 ).trim();
+
+// Optional external payin provider configuration
+const EXTERNAL_PAYIN_URL = (process.env.EXTERNAL_PAYIN_URL || "").trim();
+const EXTERNAL_PAYIN_KEY = (process.env.EXTERNAL_PAYIN_KEY || "").trim();
+const EXTERNAL_PAYIN_MERCHANT_ID = (process.env.EXTERNAL_PAYIN_MERCHANT_ID || "").trim();
+const EXTERNAL_REDIRECT_DIRECT =
+  String(process.env.EXTERNAL_REDIRECT_DIRECT || "false").trim().toLowerCase() === "true";
 
 function getWebhookOrigin() {
   try {
@@ -122,6 +129,44 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
   };
 }
 
+async function createExternalPayin({ orderId, merchantOrderId, amountStr, note, callbackUrl }) {
+  if (!EXTERNAL_PAYIN_URL) return null;
+
+  const headers = { "Content-Type": "application/json" };
+  if (EXTERNAL_PAYIN_KEY) {
+    headers["Authorization"] = `Bearer ${EXTERNAL_PAYIN_KEY}`;
+    headers["x-api-key"] = EXTERNAL_PAYIN_KEY;
+  }
+
+  const resp = await fetch(EXTERNAL_PAYIN_URL, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      merchant_id: EXTERNAL_PAYIN_MERCHANT_ID || undefined,
+      order_id: orderId,
+      merchant_order_id: merchantOrderId,
+      amount: amountStr,
+      currency: "INR",
+      note,
+      notify_url: callbackUrl
+    })
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.message || data?.error || `External payin error (${resp.status})`);
+  }
+
+  const payload = data?.data || data;
+  return {
+    external_order_id: String(payload?.order_id || payload?.id || orderId),
+    payment_url: String(payload?.payment_url || payload?.pay_url || payload?.checkout_url || "").trim(),
+    upi_intent: String(payload?.upi_intent || payload?.intent_url || payload?.upi_url || "").trim(),
+    upi_vpa: String(payload?.upi_id || payload?.upi_vpa || "").trim(),
+    qr_url: String(payload?.qr_url || payload?.qr_code || "").trim()
+  };
+}
+
 async function dispatchWebhook(order) {
   const targetUrl = order.notify_url || DEFAULT_WEBHOOK_URL;
   if (!targetUrl) {
@@ -186,18 +231,43 @@ async function createOrderRecord({
       ? notify_url.trim()
       : DEFAULT_WEBHOOK_URL;
 
-  const pickedOption = await resolvePaymentOption(merchant_id, slot_id);
+  const gatewayOrigin = (baseUrl || DEFAULT_GATEWAY_URL).replace(/\/+$/, "");
+  const defaultCheckoutUrl = `${gatewayOrigin}/pay?order_id=${encodeURIComponent(orderId)}`;
+  const amountStr = numericAmount.toFixed(2);
+
+  let ext = null;
+  if (EXTERNAL_PAYIN_URL) {
+    ext = await createExternalPayin({
+      orderId,
+      merchantOrderId,
+      amountStr,
+      note: orderNote,
+      callbackUrl: `${gatewayOrigin}/api/external/payin-webhook`
+    });
+  }
+
+  const pickedOption = ext
+    ? {
+        slot_id: "EXTERNAL_PAYIN",
+        type: ext.qr_url ? "STATIC_QR" : "DYNAMIC_QR",
+        upi_id: ext.upi_vpa || DEFAULT_UPI_VPA,
+        qr_url: ext.qr_url || ""
+      }
+    : await resolvePaymentOption(merchant_id, slot_id);
+
   const vpa =
     typeof upi_vpa === "string" && upi_vpa.trim()
       ? upi_vpa.trim()
       : pickedOption.upi_id || DEFAULT_UPI_VPA;
 
-  const amountStr = numericAmount.toFixed(2);
-  const gatewayOrigin = (baseUrl || DEFAULT_GATEWAY_URL).replace(/\/+$/, "");
-  const checkoutUrl = `${gatewayOrigin}/pay?order_id=${encodeURIComponent(orderId)}`;
+  const checkoutUrl =
+    EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : defaultCheckoutUrl;
 
   const order = {
     order_id: orderId,
+    external_order_id: ext?.external_order_id || "",
+    external_payment_url: ext?.payment_url || "",
+    external_upi_intent: ext?.upi_intent || "",
     merchant_id: String(merchant_id || "MERCH_DEFAULT").trim(),
     merchant_order_id: merchantOrderId,
     amount: amountStr,
@@ -220,35 +290,78 @@ async function createOrderRecord({
     amount: amountStr,
     payment_slot: order.payment_slot,
     payment_type: order.payment_type,
-    upi_vpa: order.upi_vpa,
     checkout_url: checkoutUrl
   });
   return order;
 }
 
-app.post("/api/h2h/create-order", async (req, res) => {
-  const order = await createOrderRecord({
-    ...(req.body || {}),
-    baseUrl: getRequestBaseUrl(req)
-  });
-  if (!order) {
-    return res.status(400).json({ code: 400, message: "Invalid amount" });
+// Webhook callback receiver for external payin providers
+app.post("/api/external/payin-webhook", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const orderId = String(body.order_id || body.merchant_order_id || body.client_order_id || "").trim();
+    const rawStatus = String(body.status || body.state || body.payment_status || "").toUpperCase();
+    const utr = String(body.utr || body.utr_number || body.txn_id || body.transaction_id || "").trim();
+
+    let order = orders.get(orderId);
+    if (!order && body.external_order_id) {
+      order = Array.from(orders.values()).find(
+        (o) => o.external_order_id && o.external_order_id === String(body.external_order_id)
+      );
+    }
+
+    if (!order) {
+      return res.status(404).json({ ok: false, error: "Order not found" });
+    }
+
+    if (["PAID", "SUCCESS", "SUCCEEDED", "COMPLETED"].includes(rawStatus)) {
+      order.status = "PAID";
+    } else if (["FAILED", "EXPIRED", "CANCELLED", "REJECTED"].includes(rawStatus)) {
+      order.status = "FAILED";
+    }
+    if (utr) order.utr = utr;
+    saveOrders();
+
+    const webhookResult = await dispatchWebhook(order);
+    return res.json({ ok: true, order, webhook: webhookResult });
+  } catch (err) {
+    console.error("External payin webhook error:", err);
+    return res.status(500).json({ ok: false, error: err.message || "Internal error" });
   }
-  return res.json({ code: 200, data: order });
+});
+
+app.post("/api/h2h/create-order", async (req, res) => {
+  try {
+    const order = await createOrderRecord({
+      ...(req.body || {}),
+      baseUrl: getRequestBaseUrl(req)
+    });
+    if (!order) {
+      return res.status(400).json({ code: 400, message: "Invalid amount" });
+    }
+    return res.json({ code: 200, data: order });
+  } catch (err) {
+    console.error("Create order error:", err);
+    return res.status(500).json({ code: 502, message: err.message || "Order creation failed" });
+  }
 });
 
 app.get("/test-create", async (req, res) => {
-  const amount = req.query.amount || "100";
-  const order = await createOrderRecord({
-    amount,
-    merchant_id: req.query.merchant_id || "MERCH_DEFAULT",
-    slot_id: req.query.slot_id || "",
-    baseUrl: getRequestBaseUrl(req)
-  });
-  if (!order) {
-    return res.status(400).send("Invalid amount");
+  try {
+    const amount = req.query.amount || "100";
+    const order = await createOrderRecord({
+      amount,
+      merchant_id: req.query.merchant_id || "MERCH_DEFAULT",
+      slot_id: req.query.slot_id || "",
+      baseUrl: getRequestBaseUrl(req)
+    });
+    if (!order) {
+      return res.status(400).send("Invalid amount");
+    }
+    return res.redirect(order.checkout_url);
+  } catch (err) {
+    return res.status(500).send(err.message || "Failed to create test order");
   }
-  return res.redirect(order.checkout_url);
 });
 
 app.get("/api/h2h/order/:orderId", (req, res) => {
@@ -286,6 +399,8 @@ app.get("/pay", (req, res) => {
     order_id: order.order_id,
     amount: order.amount,
     upi_id: order.upi_vpa || DEFAULT_UPI_VPA,
+    upi_intent_override: order.external_upi_intent || "",
+    payment_url_override: order.external_payment_url || "",
     qr_url: order.qr_url || "",
     payment_type: order.payment_type || "DYNAMIC_QR",
     payment_slot: order.payment_slot || "SLOT_1",
@@ -496,10 +611,12 @@ app.get("/pay", (req, res) => {
     const note = cfg.note || orderId;
 
     const upiIntentUrl =
-      "upi://pay?pa=" + encodeURIComponent(upiId) +
-      "&pn=" + encodeURIComponent(merchantName) +
-      "&am=" + encodeURIComponent(formattedAmount) +
-      "&cu=INR&tn=" + encodeURIComponent(note);
+      cfg.upi_intent_override ||
+      cfg.payment_url_override ||
+      ("upi://pay?pa=" + encodeURIComponent(upiId) +
+        "&pn=" + encodeURIComponent(merchantName) +
+        "&am=" + encodeURIComponent(formattedAmount) +
+        "&cu=INR&tn=" + encodeURIComponent(note));
 
     document.getElementById("merchantName").textContent = merchantName;
     document.getElementById("slotSub").textContent = (cfg.payment_slot || "SLOT_1") + " · " + (cfg.payment_type || "DYNAMIC_QR");
@@ -724,6 +841,7 @@ app.get("/health", (_req, res) => {
   res.json({
     ok: true,
     hasSecret: Boolean(WEBHOOK_SECRET),
+    externalPayinEnabled: Boolean(EXTERNAL_PAYIN_URL),
     gatewayUrl: DEFAULT_GATEWAY_URL,
     webhookUrl: DEFAULT_WEBHOOK_URL,
     ordersCount: orders.size
