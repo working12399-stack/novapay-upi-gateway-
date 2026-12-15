@@ -12,8 +12,14 @@ app.use((req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || "";
-const DEFAULT_UPI_VPA = process.env.UPI_VPA || "yourname@upi";
+const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
+const DEFAULT_UPI_VPA = (process.env.UPI_VPA || "yourname@upi").trim();
+const DEFAULT_GATEWAY_URL = (
+  process.env.GATEWAY_URL || "https://novopay-upi-gateway.onrender.com"
+).trim().replace(/\/+$/, "");
+const DEFAULT_WEBHOOK_URL = (
+  process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
+).trim();
 
 const orders = new Map();
 
@@ -35,7 +41,8 @@ function signPayload(payload, secret) {
 }
 
 async function dispatchWebhook(order) {
-  if (!order.notify_url) {
+  const targetUrl = order.notify_url || DEFAULT_WEBHOOK_URL;
+  if (!targetUrl) {
     console.log("No notify_url set for order:", order.order_id);
     return { sent: false, reason: "missing_notify_url" };
   }
@@ -50,12 +57,14 @@ async function dispatchWebhook(order) {
 
   if (WEBHOOK_SECRET) {
     webhookPayload.sign = signPayload(webhookPayload, WEBHOOK_SECRET);
+  } else {
+    console.warn("WARNING: WEBHOOK_SECRET is empty on novopay-upi-gateway; sending unsigned webhook");
   }
 
-  console.log("Sending webhook to:", order.notify_url, JSON.stringify(webhookPayload));
+  console.log("Sending webhook to:", targetUrl, JSON.stringify(webhookPayload));
 
   try {
-    const resp = await fetch(order.notify_url, {
+    const resp = await fetch(targetUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(webhookPayload)
@@ -82,13 +91,13 @@ app.post("/api/h2h/create-order", (req, res) => {
       : orderId;
   const note = typeof req.body?.note === "string" ? req.body.note : `Order ${orderId}`;
   const notifyUrl =
-    typeof req.body?.notify_url === "string" ? req.body.notify_url.trim() : "";
+    typeof req.body?.notify_url === "string" && req.body.notify_url.trim()
+      ? req.body.notify_url.trim()
+      : DEFAULT_WEBHOOK_URL;
 
   const amountStr = numericAmount.toFixed(2);
   const upiIntent = `upi://pay?pa=${encodeURIComponent(DEFAULT_UPI_VPA)}&pn=NovaPay&am=${encodeURIComponent(amountStr)}&cu=INR&tr=${encodeURIComponent(orderId)}&tn=${encodeURIComponent(note)}`;
-  const host = req.get("host");
-  const protocol = req.headers["x-forwarded-proto"] || req.protocol || "https";
-  const checkoutUrl = `${protocol}://${host}/pay?order_id=${encodeURIComponent(orderId)}`;
+  const checkoutUrl = `${DEFAULT_GATEWAY_URL}/pay?order_id=${encodeURIComponent(orderId)}`;
 
   const order = {
     order_id: orderId,
@@ -104,7 +113,7 @@ app.post("/api/h2h/create-order", (req, res) => {
   };
 
   orders.set(orderId, order);
-  console.log("Order created:", { order_id: orderId, notify_url: notifyUrl });
+  console.log("Order created:", { order_id: orderId, notify_url: notifyUrl, checkout_url: checkoutUrl });
 
   return res.json({
     code: 200,
@@ -135,7 +144,7 @@ app.get("/pay", (req, res) => {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NovaPay Checkout</title>
+  <title>NovoPay Checkout</title>
   <style>
     body { font-family: system-ui, sans-serif; background: #f1f5f9; padding: 20px; margin: 0; }
     .box { max-width: 420px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
@@ -187,9 +196,14 @@ app.post("/api/h2h/confirm", async (req, res) => {
 });
 
 app.get("/health", (_req, res) => {
-  res.json({ ok: true, hasSecret: Boolean(WEBHOOK_SECRET) });
+  res.json({
+    ok: true,
+    hasSecret: Boolean(WEBHOOK_SECRET),
+    gatewayUrl: DEFAULT_GATEWAY_URL,
+    webhookUrl: DEFAULT_WEBHOOK_URL
+  });
 });
 
 app.listen(PORT, () => {
-  console.log("NovaPay gateway running on port " + PORT);
+  console.log("NovoPay gateway running on port " + PORT);
 });
