@@ -157,7 +157,6 @@ app.post("/api/h2h/create-order", (req, res) => {
   return res.json({ code: 200, data: order });
 });
 
-// Quick browser test helper: https://novopay-upi-gateway.onrender.com/test-create?amount=100
 app.get("/test-create", (req, res) => {
   const amount = req.query.amount || "100";
   const order = createOrderRecord({ amount });
@@ -176,11 +175,14 @@ app.get("/api/h2h/order/:orderId", (req, res) => {
 });
 
 app.get("/pay", (req, res) => {
-  const orderId = String(req.query.order_id || "");
+  const orderId = String(req.query.order_id || "").trim();
   const order = orders.get(orderId);
   if (!order) {
     return res.status(404).send("Order not found");
   }
+
+  const safeOrderId = JSON.stringify(order.order_id);
+  const safeAmount = String(order.amount);
 
   res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
@@ -193,29 +195,55 @@ app.get("/pay", (req, res) => {
     .box { max-width: 420px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
     input { width: 100%; padding: 10px; margin: 12px 0; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
     button { width: 100%; padding: 12px; background: #16a34a; color: #fff; border: 0; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
-    .msg { margin-top: 12px; padding: 10px; border-radius: 8px; background: #f8fafc; font-size: 13px; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .msg { margin-top: 12px; padding: 10px; border-radius: 8px; background: #f8fafc; font-size: 13px; word-break: break-word; }
   </style>
 </head>
 <body>
   <div class="box">
-    <h3>Pay ₹${order.amount}</h3>
+    <h3>Pay ₹${safeAmount}</h3>
     <p style="font-size:13px; color:#475569;">Order: <strong>${order.order_id}</strong></p>
     <input id="utrInput" type="text" placeholder="Enter 12-digit UTR" />
     <button id="confirmBtn" type="button">Confirm Payment &amp; Notify</button>
     <div class="msg" id="msg">Waiting for confirmation...</div>
   </div>
   <script>
-    document.getElementById("confirmBtn").addEventListener("click", async () => {
-      const utr = document.getElementById("utrInput").value.trim() || String(Math.floor(100000000000 + Math.random() * 900000000000));
-      const res = await fetch("/api/h2h/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ order_id: "${order.order_id}", utr })
-      });
-      const data = await res.json();
-      document.getElementById("msg").textContent = data.ok
-        ? "Confirmed with UTR " + utr + ". Webhook sent (" + (data.webhook?.status || "done") + ")."
-        : (data.error || "Failed");
+    const orderId = ${safeOrderId};
+    const btn = document.getElementById("confirmBtn");
+    const msg = document.getElementById("msg");
+
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      msg.textContent = "Sending payment confirmation...";
+
+      try {
+        const inputVal = document.getElementById("utrInput").value.trim();
+        const utr = inputVal || String(Math.floor(100000000000 + Math.random() * 900000000000));
+
+        const res = await fetch("/api/h2h/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: orderId, utr })
+        });
+
+        const text = await res.text();
+        let data = {};
+        try {
+          data = JSON.parse(text);
+        } catch (_) {
+          data = { ok: false, error: text || ("HTTP " + res.status) };
+        }
+
+        if (res.ok && data.ok) {
+          msg.textContent = "Confirmed with UTR " + utr + ". Webhook status: " + (data.webhook?.status || "sent");
+        } else {
+          msg.textContent = "Error (" + res.status + "): " + (data.error || data.message || text);
+        }
+      } catch (err) {
+        msg.textContent = "Network error: " + (err && err.message ? err.message : String(err));
+      } finally {
+        btn.disabled = false;
+      }
     });
   </script>
 </body>
@@ -223,20 +251,25 @@ app.get("/pay", (req, res) => {
 });
 
 app.post("/api/h2h/confirm", async (req, res) => {
-  const orderId = String(req.body?.order_id || "");
-  const utr = String(req.body?.utr || "").trim();
-  const order = orders.get(orderId);
+  try {
+    const orderId = String(req.body?.order_id || "").trim();
+    const utr = String(req.body?.utr || "").trim();
+    const order = orders.get(orderId);
 
-  if (!order) {
-    return res.status(404).json({ ok: false, error: "Order not found" });
+    if (!order) {
+      return res.status(404).json({ ok: false, error: "Order not found" });
+    }
+
+    order.status = "PAID";
+    if (utr) order.utr = utr;
+    saveOrders();
+
+    const webhookResult = await dispatchWebhook(order);
+    return res.json({ ok: true, order, webhook: webhookResult });
+  } catch (err) {
+    console.error("Confirm route error:", err);
+    return res.status(500).json({ ok: false, error: err.message || "Internal error" });
   }
-
-  order.status = "PAID";
-  if (utr) order.utr = utr;
-  saveOrders();
-
-  const webhookResult = await dispatchWebhook(order);
-  return res.json({ ok: true, order, webhook: webhookResult });
 });
 
 app.get("/health", (_req, res) => {
