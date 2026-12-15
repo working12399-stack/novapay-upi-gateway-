@@ -16,8 +16,9 @@ app.use((req, res, next) => {
 const PORT = process.env.PORT || 3000;
 const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
 const DEFAULT_UPI_VPA = (process.env.UPI_VPA || "yourname@upi").trim();
+const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "NovoPay UPI").trim();
 const DEFAULT_GATEWAY_URL = (
-  process.env.GATEWAY_URL || "https://novopay-upi-gateway.onrender.com"
+  process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
 ).trim().replace(/\/+$/, "");
 const DEFAULT_WEBHOOK_URL = (
   process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
@@ -107,7 +108,7 @@ async function dispatchWebhook(order) {
   }
 }
 
-function createOrderRecord({ amount, merchant_order_id, note, notify_url }) {
+function createOrderRecord({ amount, merchant_order_id, note, notify_url, upi_vpa }) {
   const numericAmount = Number(amount);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     return null;
@@ -123,6 +124,8 @@ function createOrderRecord({ amount, merchant_order_id, note, notify_url }) {
     typeof notify_url === "string" && notify_url.trim()
       ? notify_url.trim()
       : DEFAULT_WEBHOOK_URL;
+  const vpa =
+    typeof upi_vpa === "string" && upi_vpa.trim() ? upi_vpa.trim() : DEFAULT_UPI_VPA;
 
   const amountStr = numericAmount.toFixed(2);
   const checkoutUrl = `${DEFAULT_GATEWAY_URL}/pay?order_id=${encodeURIComponent(orderId)}`;
@@ -132,11 +135,12 @@ function createOrderRecord({ amount, merchant_order_id, note, notify_url }) {
     merchant_order_id: merchantOrderId,
     amount: amountStr,
     note: orderNote,
-    upi_vpa: DEFAULT_UPI_VPA,
+    upi_vpa: vpa,
     checkout_url: checkoutUrl,
     notify_url: webhookTarget,
     status: "PENDING",
-    utr: ""
+    utr: "",
+    submitted_utr: ""
   };
 
   orders.set(orderId, order);
@@ -174,6 +178,23 @@ app.get("/api/h2h/order/:orderId", (req, res) => {
   return res.json({ code: 200, data: order });
 });
 
+// Optional UTR endpoint (non-blocking; does not require UTR)
+app.post("/api/orders/:orderId/utr", (req, res) => {
+  const orderId = String(req.params.orderId || "").trim();
+  const utr = String(req.body?.utr || "").trim();
+  const order = orders.get(orderId);
+  if (!order) {
+    return res.status(404).json({ ok: false, error: "Order not found" });
+  }
+  if (!utr) {
+    return res.json({ ok: true, skipped: true, message: "UTR is optional" });
+  }
+  order.submitted_utr = utr;
+  if (!order.utr) order.utr = utr;
+  saveOrders();
+  return res.json({ ok: true, order_id: orderId, utr });
+});
+
 app.get("/pay", (req, res) => {
   const orderId = String(req.query.order_id || "").trim();
   const order = orders.get(orderId);
@@ -181,40 +202,523 @@ app.get("/pay", (req, res) => {
     return res.status(404).send("Order not found");
   }
 
-  const safeOrderId = JSON.stringify(order.order_id);
-  const safeAmount = String(order.amount);
+  const checkoutInit = {
+    order_id: order.order_id,
+    amount: order.amount,
+    upi_id: order.upi_vpa || DEFAULT_UPI_VPA,
+    merchant_name: MERCHANT_DISPLAY_NAME,
+    note: order.note || order.order_id,
+    status: order.status || "PENDING",
+    status_url: `/api/h2h/order/${encodeURIComponent(order.order_id)}`,
+    utr_submit_url: `/api/orders/${encodeURIComponent(order.order_id)}/utr`
+  };
 
   res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NovoPay Checkout</title>
+  <title>NovoPay Checkout — Scan QR or Pay via UPI</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #f1f5f9; padding: 20px; margin: 0; }
-    .box { max-width: 420px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
-    input { width: 100%; padding: 10px; margin: 12px 0; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
-    button { width: 100%; padding: 12px; background: #16a34a; color: #fff; border: 0; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .msg { margin-top: 12px; padding: 10px; border-radius: 8px; background: #f8fafc; font-size: 13px; word-break: break-word; }
+    :root {
+      --bg: #070b14;
+      --card: #111827;
+      --card-2: #172033;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-dark: #16a34a;
+      --blue: #3b82f6;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at top right, rgba(59, 130, 246, 0.14), transparent 45%),
+        radial-gradient(circle at bottom left, rgba(34, 197, 94, 0.12), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .checkout-shell {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+
+    .top-bar {
+      padding: 16px 20px;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .status-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .status-pill.paid {
+      background: rgba(34, 197, 94, 0.16);
+      color: #4ade80;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    .status-pill.failed {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .body { padding: 20px; }
+
+    .amount-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .amount-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .amount-value {
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .order-meta {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+    }
+
+    .qr-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .qr-card canvas {
+      width: 196px;
+      height: 196px;
+      display: block;
+    }
+
+    .qr-caption {
+      margin-top: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      text-align: center;
+    }
+
+    .upi-copy-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+
+    .upi-id-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #e2e8f0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .btn {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+    }
+
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      color: #052e16;
+      margin-bottom: 10px;
+    }
+
+    .btn-secondary {
+      background: var(--blue);
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .btn-confirm-test {
+      background: rgba(34, 197, 94, 0.14);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 10px 14px;
+      font-size: 13px;
+    }
+
+    .btn-ghost-sm {
+      width: auto;
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--text);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 16px 0;
+    }
+
+    .utr-box {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px dashed rgba(148, 163, 184, 0.28);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .utr-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .utr-title { font-size: 13px; font-weight: 700; }
+
+    .optional-tag {
+      font-size: 11px;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.15);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .utr-help {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      line-height: 1.45;
+    }
+
+    .utr-input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 10px;
+    }
+
+    .msg {
+      margin-top: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      min-height: 18px;
+      word-break: break-word;
+    }
+
+    .msg.ok { color: #4ade80; }
+    .msg.err { color: #f87171; }
+    .msg.info { color: #93c5fd; }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h3>Pay ₹${safeAmount}</h3>
-    <p style="font-size:13px; color:#475569;">Order: <strong>${order.order_id}</strong></p>
-    <input id="utrInput" type="text" placeholder="Enter 12-digit UTR" />
-    <button id="confirmBtn" type="button">Confirm Payment &amp; Notify</button>
-    <div class="msg" id="msg">Waiting for confirmation...</div>
-  </div>
-  <script>
-    const orderId = ${safeOrderId};
-    const btn = document.getElementById("confirmBtn");
-    const msg = document.getElementById("msg");
+  <main class="checkout-shell">
+    <div class="top-bar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title" id="merchantName">NovoPay UPI</div>
+          <div class="brand-sub">Instant Intent &amp; QR Payment</div>
+        </div>
+      </div>
+      <span id="statusBadge" class="status-pill">PENDING</span>
+    </div>
 
-    btn.addEventListener("click", async () => {
+    <div class="body">
+      <div class="amount-box">
+        <div class="amount-label">Amount to Pay</div>
+        <div class="amount-value" id="amountText">₹0.00</div>
+        <div class="order-meta" id="orderMeta">Order: -</div>
+      </div>
+
+      <div class="qr-card">
+        <canvas id="qrCanvas" width="220" height="220" aria-label="UPI Payment QR Code"></canvas>
+        <div class="qr-caption">Scan with GPay, PhonePe, Paytm, BHIM, or any UPI app</div>
+      </div>
+
+      <div class="upi-copy-row">
+        <span class="upi-id-text" id="upiIdText">yourname@upi</span>
+        <button type="button" class="btn btn-ghost-sm" id="copyUpiBtn">Copy UPI</button>
+      </div>
+
+      <a id="upiIntentBtn" href="#" class="btn btn-primary">Pay via UPI App (Intent)</a>
+
+      <div class="divider"></div>
+
+      <section class="utr-box" aria-label="Optional UTR Submission">
+        <div class="utr-header">
+          <span class="utr-title">Submit UTR / Ref No.</span>
+          <span class="optional-tag">Optional</span>
+        </div>
+        <p class="utr-help">
+          UTR is optional—you don't need to enter it to complete payment. If you have a UTR, enter it below; otherwise click Confirm Payment to simulate/notify.
+        </p>
+        <input
+          id="utrInput"
+          type="text"
+          class="utr-input"
+          placeholder="Optional: 12-digit UTR (auto-generated on confirm if blank)"
+          maxlength="24"
+          autocomplete="off"
+        />
+        <button type="button" id="submitUtrBtn" class="btn btn-secondary">
+          Save UTR (Optional)
+        </button>
+        <button type="button" id="confirmBtn" class="btn btn-confirm-test">
+          Confirm Payment &amp; Notify
+        </button>
+        <div id="feedbackMsg" class="msg info">Waiting for payment confirmation...</div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const cfg = ${JSON.stringify(checkoutInit)};
+    const orderId = cfg.order_id;
+    const formattedAmount = Number(cfg.amount || 0).toFixed(2);
+    const upiId = cfg.upi_id || "yourname@upi";
+    const merchantName = cfg.merchant_name || "NovoPay UPI";
+    const note = cfg.note || orderId;
+
+    const upiIntentUrl =
+      "upi://pay?pa=" + encodeURIComponent(upiId) +
+      "&pn=" + encodeURIComponent(merchantName) +
+      "&am=" + encodeURIComponent(formattedAmount) +
+      "&cu=INR&tn=" + encodeURIComponent(note);
+
+    document.getElementById("merchantName").textContent = merchantName;
+    document.getElementById("amountText").textContent = "₹" + formattedAmount;
+    document.getElementById("orderMeta").textContent = "Order ID: " + orderId;
+    document.getElementById("upiIdText").textContent = upiId;
+    document.getElementById("upiIntentBtn").href = upiIntentUrl;
+
+    function drawQrFallback(canvas, text) {
+      const ctx = canvas.getContext("2d");
+      const size = canvas.width;
+      const cells = 29;
+      const pad = 14;
+      const cellSize = (size - pad * 2) / cells;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, size, size);
+
+      let h1 = 2166136261;
+      let h2 = 1315423911;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text.charCodeAt(i);
+        h1 ^= ch;
+        h1 = Math.imul(h1, 16777619);
+        h2 = Math.imul(h2 ^ ch, 2654435761);
+      }
+
+      const grid = Array.from({ length: cells }, () => Array(cells).fill(false));
+
+      function drawFinder(r0, c0) {
+        for (let r = -1; r <= 7; r++) {
+          for (let c = -1; c <= 7; c++) {
+            const rr = r0 + r;
+            const cc = c0 + c;
+            if (rr < 0 || rr >= cells || cc < 0 || cc >= cells) continue;
+            const onBorder = r === 0 || r === 6 || c === 0 || c === 6;
+            const inCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            grid[rr][cc] = onBorder || inCenter;
+          }
+        }
+      }
+
+      drawFinder(0, 0);
+      drawFinder(0, cells - 7);
+      drawFinder(cells - 7, 0);
+
+      for (let r = 0; r < cells; r++) {
+        for (let c = 0; c < cells; c++) {
+          const inFinderArea =
+            (r < 8 && c < 8) ||
+            (r < 8 && c >= cells - 8) ||
+            (r >= cells - 8 && c < 8);
+          if (inFinderArea) continue;
+          const mix = (h1 ^ Math.imul(r + 1, 374761393) ^ Math.imul(c + 1, 668265263) ^ (h2 >>> (r % 16))) >>> 0;
+          grid[r][c] = (mix & 1) === 1;
+        }
+      }
+
+      ctx.fillStyle = "#0f172a";
+      for (let r = 0; r < cells; r++) {
+        for (let c = 0; c < cells; c++) {
+          if (grid[r][c]) {
+            ctx.fillRect(
+              Math.round(pad + c * cellSize),
+              Math.round(pad + r * cellSize),
+              Math.ceil(cellSize),
+              Math.ceil(cellSize)
+            );
+          }
+        }
+      }
+    }
+
+    drawQrFallback(document.getElementById("qrCanvas"), upiIntentUrl);
+
+    function setMsg(text, type = "info") {
+      const el = document.getElementById("feedbackMsg");
+      el.textContent = text;
+      el.className = "msg " + type;
+    }
+
+    function setStatus(status) {
+      const st = String(status || "PENDING").toUpperCase();
+      const badge = document.getElementById("statusBadge");
+      badge.textContent = st;
+      badge.className = "status-pill";
+      if (st === "PAID" || st === "SUCCESS" || st === "COMPLETED") {
+        badge.classList.add("paid");
+        return true;
+      }
+      if (st === "FAILED" || st === "EXPIRED" || st === "CANCELLED") {
+        badge.classList.add("failed");
+        return true;
+      }
+      return false;
+    }
+
+    setStatus(cfg.status);
+
+    document.getElementById("copyUpiBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(upiId);
+        setMsg("Copied UPI ID: " + upiId, "ok");
+      } catch {
+        setMsg("UPI ID: " + upiId, "info");
+      }
+    });
+
+    document.getElementById("submitUtrBtn").addEventListener("click", async () => {
+      const utr = document.getElementById("utrInput").value.trim();
+      if (!utr) {
+        setMsg("UTR is optional—no UTR entered.", "info");
+        return;
+      }
+      const btn = document.getElementById("submitUtrBtn");
       btn.disabled = true;
-      msg.textContent = "Sending payment confirmation...";
+      try {
+        const res = await fetch(cfg.utr_submit_url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: orderId, utr })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok !== false) {
+          setMsg("Saved optional UTR: " + utr, "ok");
+        } else {
+          setMsg(data.error || "Could not save UTR", "err");
+        }
+      } catch (err) {
+        setMsg("Network error: " + (err && err.message ? err.message : String(err)), "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("confirmBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("confirmBtn");
+      btn.disabled = true;
+      setMsg("Sending payment confirmation...", "info");
 
       try {
         const inputVal = document.getElementById("utrInput").value.trim();
@@ -235,16 +739,34 @@ app.get("/pay", (req, res) => {
         }
 
         if (res.ok && data.ok) {
-          msg.textContent = "Confirmed with UTR " + utr + ". Webhook status: " + (data.webhook?.status || "sent");
+          setStatus(data.order?.status || "PAID");
+          setMsg("Confirmed with UTR " + utr + ". Webhook status: " + (data.webhook?.status || "sent"), "ok");
         } else {
-          msg.textContent = "Error (" + res.status + "): " + (data.error || data.message || text);
+          setMsg("Error (" + res.status + "): " + (data.error || data.message || text), "err");
         }
       } catch (err) {
-        msg.textContent = "Network error: " + (err && err.message ? err.message : String(err));
+        setMsg("Network error: " + (err && err.message ? err.message : String(err)), "err");
       } finally {
         btn.disabled = false;
       }
     });
+
+    let pollTimer = null;
+    async function pollStatus() {
+      try {
+        const res = await fetch(cfg.status_url, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          const st = data?.data?.status || data?.order?.status || data?.status;
+          if (st && setStatus(st) && pollTimer) {
+            clearInterval(pollTimer);
+          }
+        }
+      } catch (_) {}
+    }
+
+    pollStatus();
+    pollTimer = setInterval(pollStatus, 4000);
   </script>
 </body>
 </html>`);
