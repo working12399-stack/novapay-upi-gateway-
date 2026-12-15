@@ -1,5 +1,7 @@
 import crypto from "crypto";
 import express from "express";
+import fs from "fs";
+import path from "path";
 
 const app = express();
 app.use(express.json());
@@ -21,7 +23,34 @@ const DEFAULT_WEBHOOK_URL = (
   process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
 ).trim();
 
+const DATA_FILE = path.resolve("./orders.json");
 const orders = new Map();
+
+function loadOrders() {
+  try {
+    if (!fs.existsSync(DATA_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+    if (raw && typeof raw === "object") {
+      for (const [key, val] of Object.entries(raw)) {
+        orders.set(key, val);
+      }
+    }
+    console.log(`Loaded ${orders.size} orders from disk`);
+  } catch (err) {
+    console.error("Failed to load orders:", err.message);
+  }
+}
+
+function saveOrders() {
+  try {
+    const obj = Object.fromEntries(orders.entries());
+    fs.writeFileSync(DATA_FILE, JSON.stringify(obj, null, 2));
+  } catch (err) {
+    console.error("Failed to save orders:", err.message);
+  }
+}
+
+loadOrders();
 
 function signPayload(payload, secret) {
   if (!secret) return "";
@@ -58,7 +87,7 @@ async function dispatchWebhook(order) {
   if (WEBHOOK_SECRET) {
     webhookPayload.sign = signPayload(webhookPayload, WEBHOOK_SECRET);
   } else {
-    console.warn("WARNING: WEBHOOK_SECRET is empty on novopay-upi-gateway; sending unsigned webhook");
+    console.warn("WARNING: WEBHOOK_SECRET is empty on novopay-upi-gateway");
   }
 
   console.log("Sending webhook to:", targetUrl, JSON.stringify(webhookPayload));
@@ -78,47 +107,64 @@ async function dispatchWebhook(order) {
   }
 }
 
-app.post("/api/h2h/create-order", (req, res) => {
-  const numericAmount = Number(req.body?.amount);
+function createOrderRecord({ amount, merchant_order_id, note, notify_url }) {
+  const numericAmount = Number(amount);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-    return res.status(400).json({ code: 400, message: "Invalid amount" });
+    return null;
   }
 
   const orderId = `NP${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
   const merchantOrderId =
-    typeof req.body?.merchant_order_id === "string" && req.body.merchant_order_id.trim()
-      ? req.body.merchant_order_id.trim()
+    typeof merchant_order_id === "string" && merchant_order_id.trim()
+      ? merchant_order_id.trim()
       : orderId;
-  const note = typeof req.body?.note === "string" ? req.body.note : `Order ${orderId}`;
-  const notifyUrl =
-    typeof req.body?.notify_url === "string" && req.body.notify_url.trim()
-      ? req.body.notify_url.trim()
+  const orderNote = typeof note === "string" && note.trim() ? note.trim() : `Order ${orderId}`;
+  const webhookTarget =
+    typeof notify_url === "string" && notify_url.trim()
+      ? notify_url.trim()
       : DEFAULT_WEBHOOK_URL;
 
   const amountStr = numericAmount.toFixed(2);
-  const upiIntent = `upi://pay?pa=${encodeURIComponent(DEFAULT_UPI_VPA)}&pn=NovaPay&am=${encodeURIComponent(amountStr)}&cu=INR&tr=${encodeURIComponent(orderId)}&tn=${encodeURIComponent(note)}`;
   const checkoutUrl = `${DEFAULT_GATEWAY_URL}/pay?order_id=${encodeURIComponent(orderId)}`;
 
   const order = {
     order_id: orderId,
     merchant_order_id: merchantOrderId,
     amount: amountStr,
-    note,
+    note: orderNote,
     upi_vpa: DEFAULT_UPI_VPA,
-    upi_intent: upiIntent,
     checkout_url: checkoutUrl,
-    notify_url: notifyUrl,
+    notify_url: webhookTarget,
     status: "PENDING",
     utr: ""
   };
 
   orders.set(orderId, order);
-  console.log("Order created:", { order_id: orderId, notify_url: notifyUrl, checkout_url: checkoutUrl });
-
-  return res.json({
-    code: 200,
-    data: order
+  saveOrders();
+  console.log("Order created:", {
+    order_id: orderId,
+    notify_url: webhookTarget,
+    checkout_url: checkoutUrl
   });
+  return order;
+}
+
+app.post("/api/h2h/create-order", (req, res) => {
+  const order = createOrderRecord(req.body || {});
+  if (!order) {
+    return res.status(400).json({ code: 400, message: "Invalid amount" });
+  }
+  return res.json({ code: 200, data: order });
+});
+
+// Quick browser test helper: https://novopay-upi-gateway.onrender.com/test-create?amount=100
+app.get("/test-create", (req, res) => {
+  const amount = req.query.amount || "100";
+  const order = createOrderRecord({ amount });
+  if (!order) {
+    return res.status(400).send("Invalid amount");
+  }
+  return res.redirect(order.checkout_url);
 });
 
 app.get("/api/h2h/order/:orderId", (req, res) => {
@@ -126,10 +172,7 @@ app.get("/api/h2h/order/:orderId", (req, res) => {
   if (!order) {
     return res.status(404).json({ code: 404, message: "Order not found" });
   }
-  return res.json({
-    code: 200,
-    data: order
-  });
+  return res.json({ code: 200, data: order });
 });
 
 app.get("/pay", (req, res) => {
@@ -190,6 +233,7 @@ app.post("/api/h2h/confirm", async (req, res) => {
 
   order.status = "PAID";
   if (utr) order.utr = utr;
+  saveOrders();
 
   const webhookResult = await dispatchWebhook(order);
   return res.json({ ok: true, order, webhook: webhookResult });
@@ -200,7 +244,8 @@ app.get("/health", (_req, res) => {
     ok: true,
     hasSecret: Boolean(WEBHOOK_SECRET),
     gatewayUrl: DEFAULT_GATEWAY_URL,
-    webhookUrl: DEFAULT_WEBHOOK_URL
+    webhookUrl: DEFAULT_WEBHOOK_URL,
+    ordersCount: orders.size
   });
 });
 
