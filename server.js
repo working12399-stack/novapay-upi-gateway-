@@ -97,7 +97,6 @@ function getRequestBaseUrl(req) {
   return DEFAULT_GATEWAY_URL;
 }
 
-// HMAC signing for outgoing webhooks to novapay-webhook
 function signHmacPayload(payload, secret) {
   if (!secret) return "";
   const keys = Object.keys(payload)
@@ -112,7 +111,6 @@ function signHmacPayload(payload, secret) {
   return crypto.createHmac("sha256", secret).update(baseString).digest("hex");
 }
 
-// UwinPay SHA256WithRSA signing & verification
 function buildUwinpaySigningString(params) {
   const keys = Object.keys(params || {})
     .filter((k) => {
@@ -120,7 +118,7 @@ function buildUwinpaySigningString(params) {
       const v = params[k];
       return v !== undefined && v !== null && String(v).trim() !== "";
     })
-    .sort(); // ASCII ascending
+    .sort();
 
   return keys
     .map((k) => {
@@ -363,7 +361,6 @@ async function createOrderRecord({
   return order;
 }
 
-// UwinPay Payin Callback endpoint
 app.post("/api/external/payin-webhook", async (req, res) => {
   try {
     const body = req.body || {};
@@ -396,7 +393,6 @@ app.post("/api/external/payin-webhook", async (req, res) => {
     saveOrders();
 
     await dispatchWebhook(order);
-    // UwinPay requires "ok" response
     return res.status(200).send("ok");
   } catch (err) {
     console.error("UwinPay callback error:", err);
