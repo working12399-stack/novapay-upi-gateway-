@@ -1,16 +1,12 @@
 {
   "name": "novapay-upi-gateway",
-  "version": "1.1.0",
-  "description": "Ready-made UPI Intent Payment Gateway with hosted checkout, merchant portal, and HMAC webhook verification",
-  "type": "commonjs",
+  "version": "1.0.0",
+  "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "qrcode": "^1.5.4"
+    "express": "^4.21.1"
   }
 }
-
