@@ -28,9 +28,10 @@ const DEFAULT_WEBHOOK_URL = (
 const UWINPAY_BASE_URL = (
   process.env.UWINPAY_BASE_URL || "https://in-v2.uwinpay.com"
 ).trim().replace(/\/+$/, "");
-const UWINPAY_PAYIN_PATH = (process.env.UWINPAY_PAYIN_PATH || "/pay/create").trim();
+const UWINPAY_PAYIN_PATH = (process.env.UWINPAY_PAYIN_PATH || "/pay").trim();
 const UWINPAY_QUERY_PATH = (process.env.UWINPAY_QUERY_PATH || "/pay/query").trim();
 const UWINPAY_MERCHANT_CODE = (process.env.UWINPAY_MERCHANT_CODE || "").trim();
+const UWINPAY_ACCOUNT_TYPE = (process.env.UWINPAY_ACCOUNT_TYPE || "UPI").trim();
 const UWINPAY_PRIVATE_KEY_RAW = (process.env.UWINPAY_PRIVATE_KEY || "").trim();
 const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
 const EXTERNAL_REDIRECT_DIRECT =
@@ -152,6 +153,42 @@ function verifyUwinpaySignature(payload) {
   }
 }
 
+function parseUwinpayExtraAndUpi(referenceStr, extraStr) {
+  let extraObj = {};
+  if (typeof extraStr === "string" && extraStr.trim()) {
+    try {
+      const parsed = JSON.parse(extraStr);
+      if (parsed && typeof parsed === "object") extraObj = parsed;
+    } catch (_) {}
+  } else if (extraStr && typeof extraStr === "object") {
+    extraObj = extraStr;
+  }
+
+  const ref = String(referenceStr || "").trim();
+  const paytmUrl = String(extraObj.paytm || "").trim();
+  const phonepeUrl = String(extraObj.phonepe || "").trim();
+  const upiIntent = ref.startsWith("upi://") ? ref : "";
+
+  let parsedVpa = "";
+  if (upiIntent) {
+    try {
+      const u = new URL(upiIntent);
+      parsedVpa = String(u.searchParams.get("pa") || "").trim();
+    } catch (_) {
+      const m = upiIntent.match(/[?&]pa=([^&]+)/i);
+      if (m) parsedVpa = decodeURIComponent(m[1]).trim();
+    }
+  }
+
+  return {
+    upi_intent: upiIntent,
+    upi_vpa: parsedVpa,
+    paytm_url: paytmUrl,
+    phonepe_url: phonepeUrl,
+    extra_parsed: extraObj
+  };
+}
+
 async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
   try {
     const origin = getWebhookOrigin();
@@ -183,7 +220,15 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
   };
 }
 
-async function createUwinpayOrder({ orderId, amountStr, notifyUrl, returnUrl }) {
+async function createUwinpayOrder({
+  orderId,
+  amountStr,
+  note,
+  notifyUrl,
+  returnUrl,
+  payer = {},
+  customerIp = ""
+}) {
   if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
     return null;
   }
@@ -191,10 +236,16 @@ async function createUwinpayOrder({ orderId, amountStr, notifyUrl, returnUrl }) 
   const reqPayload = {
     merchant_code: UWINPAY_MERCHANT_CODE,
     merchant_order_no: orderId,
+    account_type: UWINPAY_ACCOUNT_TYPE,
+    name: String(payer.name || "Player").trim(),
+    mobile: String(payer.mobile || "9999999999").trim(),
+    email: String(payer.email || "player@novopay.local").trim(),
     amount: amountStr,
     notify_url: notifyUrl,
-    return_url: returnUrl,
-    timestamp: Math.floor(Date.now() / 1000)
+    page_url: returnUrl,
+    order_time: Math.floor(Date.now() / 1000),
+    description: String(note || `Order ${orderId}`).slice(0, 64),
+    ...(customerIp ? { customer_ip: customerIp } : {})
   };
   reqPayload.sign = signUwinpayParams(reqPayload);
 
@@ -211,12 +262,17 @@ async function createUwinpayOrder({ orderId, amountStr, notifyUrl, returnUrl }) 
   }
 
   const d = data?.data || data;
+  const parsed = parseUwinpayExtraAndUpi(d?.reference, d?.extra);
+
   return {
-    external_order_no: String(d?.order_no || d?.platform_order_no || orderId),
-    payment_url: String(d?.pay_url || d?.payment_url || d?.url || d?.checkout_url || "").trim(),
-    upi_intent: String(d?.upi_intent || d?.intent_url || d?.upi_url || "").trim(),
-    upi_vpa: String(d?.upi_id || d?.vpa || "").trim(),
-    qr_url: String(d?.qr_code || d?.qr_url || "").trim()
+    external_order_no: String(d?.order_no || orderId),
+    payment_url: String(d?.pay_link || "").trim(),
+    reference: String(d?.reference || "").trim(),
+    upi_intent: parsed.upi_intent,
+    upi_vpa: parsed.upi_vpa,
+    paytm_url: parsed.paytm_url,
+    phonepe_url: parsed.phonepe_url,
+    extra_parsed: parsed.extra_parsed
   };
 }
 
@@ -225,8 +281,7 @@ async function queryUwinpayOrder(order) {
   const reqPayload = {
     merchant_code: UWINPAY_MERCHANT_CODE,
     merchant_order_no: order.order_id,
-    ...(order.external_order_no ? { order_no: order.external_order_no } : {}),
-    timestamp: Math.floor(Date.now() / 1000)
+    ...(order.external_order_no ? { order_no: order.external_order_no } : {})
   };
   reqPayload.sign = signUwinpayParams(reqPayload);
 
@@ -287,6 +342,10 @@ async function createOrderRecord({
   note,
   notify_url,
   upi_vpa,
+  name,
+  mobile,
+  email,
+  customer_ip,
   baseUrl
 }) {
   const numericAmount = Number(amount);
@@ -314,17 +373,20 @@ async function createOrderRecord({
     ext = await createUwinpayOrder({
       orderId,
       amountStr,
+      note: orderNote,
       notifyUrl: `${gatewayOrigin}/api/external/payin-webhook`,
-      returnUrl: defaultCheckoutUrl
+      returnUrl: defaultCheckoutUrl,
+      payer: { name, mobile, email },
+      customerIp
     });
   }
 
   const pickedOption = ext
     ? {
         slot_id: "UWINPAY",
-        type: ext.qr_url ? "STATIC_QR" : "DYNAMIC_QR",
+        type: "DYNAMIC_QR",
         upi_id: ext.upi_vpa || DEFAULT_UPI_VPA,
-        qr_url: ext.qr_url || ""
+        qr_url: ""
       }
     : await resolvePaymentOption(merchant_id, slot_id);
 
@@ -340,7 +402,10 @@ async function createOrderRecord({
     order_id: orderId,
     external_order_no: ext?.external_order_no || "",
     external_payment_url: ext?.payment_url || "",
+    external_reference: ext?.reference || "",
     external_upi_intent: ext?.upi_intent || "",
+    paytm_url: ext?.paytm_url || "",
+    phonepe_url: ext?.phonepe_url || "",
     merchant_id: String(merchant_id || "MERCH_DEFAULT").trim(),
     merchant_order_id: merchantOrderId,
     amount: amountStr,
@@ -402,8 +467,18 @@ app.post("/api/external/payin-webhook", async (req, res) => {
 
 app.post("/api/h2h/create-order", async (req, res) => {
   try {
+    const forwardedIp = String(
+      req.body?.customer_ip ||
+        req.headers["x-forwarded-for"] ||
+        req.socket?.remoteAddress ||
+        ""
+    )
+      .split(",")[0]
+      .trim();
+
     const order = await createOrderRecord({
       ...(req.body || {}),
+      customer_ip: forwardedIp,
       baseUrl: getRequestBaseUrl(req)
     });
     if (!order) {
@@ -423,6 +498,9 @@ app.get("/test-create", async (req, res) => {
       amount,
       merchant_id: req.query.merchant_id || "MERCH_DEFAULT",
       slot_id: req.query.slot_id || "",
+      name: req.query.name || "Player",
+      mobile: req.query.mobile || "9999999999",
+      email: req.query.email || "player@novopay.local",
       baseUrl: getRequestBaseUrl(req)
     });
     if (!order) {
@@ -484,6 +562,8 @@ app.get("/pay", (req, res) => {
     upi_id: order.upi_vpa || DEFAULT_UPI_VPA,
     upi_intent_override: order.external_upi_intent || "",
     payment_url_override: order.external_payment_url || "",
+    paytm_url: order.paytm_url || "",
+    phonepe_url: order.phonepe_url || "",
     qr_url: order.qr_url || "",
     payment_type: order.payment_type || "DYNAMIC_QR",
     payment_slot: order.payment_slot || "SLOT_1",
@@ -595,6 +675,8 @@ app.get("/pay", (req, res) => {
     }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-dark)); color: #052e16; margin-bottom: 10px; }
+    .app-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .btn-app { background: #1e293b; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25); padding: 10px 12px; font-size: 13px; }
     .btn-secondary { background: var(--blue); color: #fff; margin-bottom: 8px; }
     .btn-confirm-test {
       background: rgba(34, 197, 94, 0.14); color: #4ade80;
@@ -655,6 +737,10 @@ app.get("/pay", (req, res) => {
       </div>
 
       <a id="upiIntentBtn" href="#" class="btn btn-primary">Pay ₹0.00 via UPI App</a>
+      <div id="appLinksRow" class="app-row" style="display:none;">
+        <a id="paytmBtn" href="#" class="btn btn-app" style="display:none;">Paytm</a>
+        <a id="phonepeBtn" href="#" class="btn btn-app" style="display:none;">PhonePe</a>
+      </div>
 
       <div class="divider"></div>
 
@@ -695,19 +781,37 @@ app.get("/pay", (req, res) => {
 
     const upiIntentUrl =
       cfg.upi_intent_override ||
-      cfg.payment_url_override ||
       ("upi://pay?pa=" + encodeURIComponent(upiId) +
         "&pn=" + encodeURIComponent(merchantName) +
         "&am=" + encodeURIComponent(formattedAmount) +
         "&cu=INR&tn=" + encodeURIComponent(note));
+
+    const primaryPayUrl = cfg.payment_url_override || upiIntentUrl;
 
     document.getElementById("merchantName").textContent = merchantName;
     document.getElementById("slotSub").textContent = (cfg.payment_slot || "SLOT_1") + " · " + (cfg.payment_type || "DYNAMIC_QR");
     document.getElementById("amountText").textContent = "₹" + formattedAmount;
     document.getElementById("orderMeta").textContent = "Order ID: " + orderId;
     document.getElementById("upiIdText").textContent = upiId;
-    document.getElementById("upiIntentBtn").href = upiIntentUrl;
+    document.getElementById("upiIntentBtn").href = primaryPayUrl;
     document.getElementById("upiIntentBtn").textContent = "Pay ₹" + formattedAmount + " via UPI App";
+
+    let visibleApps = 0;
+    if (cfg.paytm_url) {
+      const pBtn = document.getElementById("paytmBtn");
+      pBtn.href = cfg.paytm_url;
+      pBtn.style.display = "inline-flex";
+      visibleApps++;
+    }
+    if (cfg.phonepe_url) {
+      const phBtn = document.getElementById("phonepeBtn");
+      phBtn.href = cfg.phonepe_url;
+      phBtn.style.display = "inline-flex";
+      visibleApps++;
+    }
+    if (visibleApps > 0) {
+      document.getElementById("appLinksRow").style.display = "grid";
+    }
 
     function drawDynamicQr(canvas, text) {
       const ctx = canvas.getContext("2d");
@@ -926,6 +1030,7 @@ app.get("/health", (_req, res) => {
     hasSecret: Boolean(WEBHOOK_SECRET),
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
     uwinpayBaseUrl: UWINPAY_BASE_URL,
+    uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
     gatewayUrl: DEFAULT_GATEWAY_URL,
     webhookUrl: DEFAULT_WEBHOOK_URL,
     ordersCount: orders.size
