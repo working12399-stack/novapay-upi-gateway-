@@ -53,6 +53,18 @@ function saveOrders() {
 
 loadOrders();
 
+function getRequestBaseUrl(req) {
+  if (!req) return DEFAULT_GATEWAY_URL;
+  const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https")
+    .split(",")[0]
+    .trim();
+  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").trim();
+  if (host) {
+    return `${proto}://${host}`.replace(/\/+$/, "");
+  }
+  return DEFAULT_GATEWAY_URL;
+}
+
 function signPayload(payload, secret) {
   if (!secret) return "";
 
@@ -108,7 +120,7 @@ async function dispatchWebhook(order) {
   }
 }
 
-function createOrderRecord({ amount, merchant_order_id, note, notify_url, upi_vpa }) {
+function createOrderRecord({ amount, merchant_order_id, note, notify_url, upi_vpa, baseUrl }) {
   const numericAmount = Number(amount);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     return null;
@@ -128,7 +140,8 @@ function createOrderRecord({ amount, merchant_order_id, note, notify_url, upi_vp
     typeof upi_vpa === "string" && upi_vpa.trim() ? upi_vpa.trim() : DEFAULT_UPI_VPA;
 
   const amountStr = numericAmount.toFixed(2);
-  const checkoutUrl = `${DEFAULT_GATEWAY_URL}/pay?order_id=${encodeURIComponent(orderId)}`;
+  const gatewayOrigin = (baseUrl || DEFAULT_GATEWAY_URL).replace(/\/+$/, "");
+  const checkoutUrl = `${gatewayOrigin}/pay?order_id=${encodeURIComponent(orderId)}`;
 
   const order = {
     order_id: orderId,
@@ -154,7 +167,10 @@ function createOrderRecord({ amount, merchant_order_id, note, notify_url, upi_vp
 }
 
 app.post("/api/h2h/create-order", (req, res) => {
-  const order = createOrderRecord(req.body || {});
+  const order = createOrderRecord({
+    ...(req.body || {}),
+    baseUrl: getRequestBaseUrl(req)
+  });
   if (!order) {
     return res.status(400).json({ code: 400, message: "Invalid amount" });
   }
@@ -163,7 +179,10 @@ app.post("/api/h2h/create-order", (req, res) => {
 
 app.get("/test-create", (req, res) => {
   const amount = req.query.amount || "100";
-  const order = createOrderRecord({ amount });
+  const order = createOrderRecord({
+    amount,
+    baseUrl: getRequestBaseUrl(req)
+  });
   if (!order) {
     return res.status(400).send("Invalid amount");
   }
