@@ -191,5 +191,5 @@ app.get("/health", (_req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(\`NovaPay gateway running on port \${PORT}\`);
+  console.log("NovaPay gateway running on port " + PORT);
 });
