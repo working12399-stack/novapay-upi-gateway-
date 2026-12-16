@@ -14,7 +14,13 @@ app.use((req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
+
+// Secrets stay strictly in environment variables (never hardcoded in source)
 const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
+const UWINPAY_PRIVATE_KEY_RAW = (process.env.UWINPAY_PRIVATE_KEY || "").trim();
+const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
+
+// Safe non-secret defaults
 const DEFAULT_UPI_VPA = (process.env.UPI_VPA || "yourname@upi").trim();
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "NovoPay UPI").trim();
 const DEFAULT_GATEWAY_URL = (
@@ -26,7 +32,7 @@ const DEFAULT_WEBHOOK_URL = (
   process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
 ).trim();
 
-// UwinPay India configuration
+// UwinPay India non-secret configuration defaults
 const UWINPAY_BASE_URL = (
   process.env.UWINPAY_BASE_URL || "https://in-v2.uwinpay.com"
 )
@@ -34,14 +40,17 @@ const UWINPAY_BASE_URL = (
   .replace(/\/+$/, "");
 const UWINPAY_PAYIN_PATH = (process.env.UWINPAY_PAYIN_PATH || "/pay").trim();
 const UWINPAY_QUERY_PATH = (process.env.UWINPAY_QUERY_PATH || "/pay/query").trim();
-const UWINPAY_MERCHANT_CODE = (process.env.UWINPAY_MERCHANT_CODE || "").trim();
+const UWINPAY_MERCHANT_CODE = (
+  process.env.UWINPAY_MERCHANT_CODE || "800851"
+).trim();
 const UWINPAY_ACCOUNT_TYPE = (process.env.UWINPAY_ACCOUNT_TYPE || "UPI").trim();
-const UWINPAY_PRIVATE_KEY_RAW = (process.env.UWINPAY_PRIVATE_KEY || "").trim();
-const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
+
 const EXTERNAL_REDIRECT_DIRECT =
-  String(process.env.EXTERNAL_REDIRECT_DIRECT || "false")
-    .trim()
-    .toLowerCase() === "true";
+  process.env.EXTERNAL_REDIRECT_DIRECT === undefined ||
+  String(process.env.EXTERNAL_REDIRECT_DIRECT).trim() === ""
+    ? true
+    : String(process.env.EXTERNAL_REDIRECT_DIRECT).trim().toLowerCase() === "true";
+
 const ALLOW_UWINPAY_FALLBACK =
   String(process.env.ALLOW_UWINPAY_FALLBACK || "false")
     .trim()
@@ -259,7 +268,7 @@ async function createUwinpayOrder({
 
   if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
     debugInfo.errorMessage =
-      "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY in environment";
+      "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY (private key must be supplied via env)";
     const err = new Error(debugInfo.errorMessage);
     err.debug = debugInfo;
     throw err;
@@ -542,13 +551,15 @@ app.get("/api/debug/uwinpay-config", (req, res) => {
     uwinpayBaseUrl: UWINPAY_BASE_URL,
     uwinpayPayinPath: UWINPAY_PAYIN_PATH,
     uwinpayQueryPath: UWINPAY_QUERY_PATH,
-    uwinpayMerchantCode: UWINPAY_MERCHANT_CODE || "(empty)",
+    uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
+    hasPrivateKeyEnv: Boolean(UWINPAY_PRIVATE_KEY),
     privateKeyRawLength: UWINPAY_PRIVATE_KEY_RAW.length,
     privateKeyNormalizedLength: UWINPAY_PRIVATE_KEY.length,
     privateKeyStartsWithBegin: UWINPAY_PRIVATE_KEY.startsWith("-----BEGIN "),
+    hasPublicKeyEnv: Boolean(UWINPAY_PUBLIC_KEY),
     publicKeyRawLength: UWINPAY_PUBLIC_KEY_RAW.length,
     publicKeyNormalizedLength: UWINPAY_PUBLIC_KEY.length
   });
