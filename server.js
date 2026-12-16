@@ -554,6 +554,18 @@ app.get("/api/debug/uwinpay-config", (req, res) => {
   });
 });
 
+app.get("/api/debug/env-keys", (req, res) => {
+  const keys = Object.keys(process.env).sort();
+  res.json({
+    nodeVersion: process.version,
+    totalEnvKeys: keys.length,
+    uwinpayRelatedKeys: keys.filter((k) =>
+      /uwin|external|webhook|upi|merchant|gateway/i.test(k)
+    ),
+    allKeys: keys
+  });
+});
+
 app.post("/api/external/payin-webhook", async (req, res) => {
   try {
     const body = req.body || {};
