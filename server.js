@@ -15,11 +15,11 @@ app.use((req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
-// Temporary test keys/config for immediate testing (rotate & remove after testing)
+// Temporary test keys from signature_util.js for Test Merchant 100000 (rotate/remove after testing)
 const TEST_UWINPAY_PRIVATE_KEY =
-  "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDap0dDJaQu/nCMEzwMmK9m8tI1hKlrY2lO/d7LDl5gwU82g9uYcj31qDrHenVuXonOCj+FZfKiviqpe4eaeKg387vqtWGzQCq3Zf9/iEQfvRbVIwpEhXYU2uiZqyOqayafBclTFwYG0Vj/PpD6Ifw6kW6jRvQNrtwMhatikFTSSFe+Fu9+et6vRiqV8UJ9x1YH4i9sxopNrhGOmdoFGSHhDHRGoplzY8BI6K8jfhaA7NdKZxuUTVkoiihNuTpF6GOb5RMacz6sg+FrSPz9A0a7QVxjlHqfKUBQ3VOXBOd3W+gdOJarp6VMFnQzMWLtnZ8A761kqHgmUFo3itEcOR7tAgMBAAECggEAAVCEIyk0xXuOHal38PNyCoJnNR8pDZY5adoo3rulYZuH6GH+jfoR2Uo7oDtiPVmgJnb1Ts4AGW5fP0mY1Rrol/2FIbIZdkRqfVPFp3SgRDiUzI87XpIW1aVDRLk8q6edQdN9FFzNEnlruY0cvgQ6SffZ3G1uxi5I8GJVV3BasjDuTarte4K7ssOA4GJGG2c/7Y/s4NfDppyOOoQg8CVKldSyEPOpRPPCSD1OTwSpB8kC4aUbcyzEODsuov5toVAliGiemoWQPEHKUKiL3q5KkCy0AZWgYHfJ8vYXjZPGjCO+e14r8ci6ff/iFsOa++GODtlYBjET3e5fmytqBxoDAQKBgQDnTS1HiTvxk8Ytu9eQKFG2scUF9p94NRqd1R+wITzntP9lq1OeSuINDWVd8gChFq57c0TlH8X3GIJesEdYzPfLdOWmAwDnhKe3VpXtttU6vUj39AIyWRi1GNQz6TQff5EippkOO5EauoTqE00gYqOfI9Cjx/+1FKpHn2Q2dqvLzQKBgQDyAFtDnL19rY/QvhBH/DZhu5HUftThxUY8cxKPEn4wWLN1fuWUGYtLRi0xy4AGqzDuQbMLY36uFZ32+52odnxjz9UvRh6uVqAEGqMfXsP6y8RLjv92/nwhePvLbUb0NK3HVwK9vut6gG5lUXiQ2JiTvlJzLC/fAJlg3FxnoaC/oQKBgQCK3lAoGeGuaY1bWeLS/xIIQPTMXsRhlGh1iEZtJZd+ebG4pcMfT1Ami/tnCuuLy6VYIt2jPo9JiiKDnQxI6U6AjZ9vK3B4j7FuJoL/ZHzitlA/5fUHq2xlFhIZVJLhsmI9zo4n+GVnCcLREmOE5RPdcNBL9MC2REDznWO6O0drpQKBgQCYKwM4A4HfWdhZgHmKWhvz3la3UD0Z7crZTd44mn9AdTX6xp0jP+Cnp2vZqMVK7DArUKJ9ocVRP4SBffvHpyFWPaQmQqgeJZgenIU/v33p4GEAxdz6/NAe2A0z//WirtEqzBqMJ1W4RLOl/9GY+qkOFZmQlBNR3PWUw1tTSn1ioQKBgEj4lgyqm28NGzunn/DwGwQs1d7zL6K7+2ir0DraOXt7wrf9uy6p8Qg5K98umoQm5u+5P8hC+NBhf7rE0+YtALTfX+Kb6pk7X19qQrJ5iGTv+8LFJ2E/r8Q5kBJMdUcLlkdA/HJm7s0qSrKQT3VYDB4Tgxgr9me2LDjtKlfNjZ9z";
+  "MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQC2Fr43Dj/+CEmCJKgN81uUS3vyUp4BRI3Vzi2ZZlOCwmWuigfHLHW2K49qoKy7TOB84l/rj3NvU6vCioMLl2OK88nfXCmfQQCIu7ZHStNh1RglgXhP/f4L/rq0EjNulK4qD4Us3FBO+7/s0OfYXncd/RI8UAm1ptGf5V4uqAkaxhZr806aed4KwpXFZU4iReFJYT2XXO8CZKfQN2Uh14jr1b79r0bOAHEuk5+EhQgT9KjtufMJjnQMoXTpMcxzfA0qkp4X2Qc61WnwT4l4k4XpYF+erMvO5rays7VwxLgHI+QThm1tCi0gkff3o1/z/ce3XqpuyuHdwRfiuF1gfw7XAgMBAAECggEBAIepXCByqnSeQf4HR3nVVOagcoDw0q2JIM8pZEnEtfVW1iD6z56x3iVSQPClMuv888e3dNVwtAU+ZlpzjfzF1rEAvud9p7jx2e8FQ2HMOr7J38qZskSOrIbNSta8NLtvZG8LzyHEJsUhxTUv03wdrUuXb82lqAZBei5R2iCSqu3ZY187ZfjCJiNCICRWQaS0wubEnXXQa88cWF3ftb2aCqegPzwD0Ko2zaCC3367w/Yk4zJsrTxVzlyM6PZlcaJdqSg/6b6jH10ngDYFxxo+AQ4bagyRVWdQ84K8Fn0q9IjhKVtp7+82YzvGTpAa4dDK4e2/EGfUxXRL7nLxUuVca7ECgYEAzWKwi0BY41/d6E+EKTnCQRXPVACVL8a1vqf1eQ5laSHkhvjS8OgAKYgu2rbwxvz1B0vHUO5vNS5cdqOLgnLf0mHH9fpZq4TKdOjKlA7xvXgVD5Jjm9jLgSK7VVBNBKp7LnCh2aCuVfjv7Ydho162OcWQVgzJzYaxryw/TvT3GbkCgYEA4vZRrFGZC1/206XnPJSib4sq1Xgmudct6isCeogqp830I9D7Hm69yKL6UfECjDDpBupOnkNEeku4kTimaNUMxJTT79TTMEbRiKy9+xnmrgBjkjxYskBzPtAMCnMZpeNn3jrWt9/kedgiwTJlxFgvNRqWCOOwXKljljT7gMbbdQ8CgYEAnEsNreo5uk2pwK9CE10wxfai33nSDZlZlMybsJOT+H0iOtP/MfRaq0BG54lvkP3OOM8hziSj3AR7uIycDZj9WkuurzDkK/HRX0YHYsQ8kcJfxInR4zcHJi4YAMQq1/Ij6yMrB0GPaT0W19q+ImRgp3YAcHsq1ow5iuRRCPTBVYECgYAgvYO+pe6781X55h7bYF2mVZ8SOEjt2hqngxjScD4nAtDLMeRn2XXLMaeGlovViWC0PKymq/F+6tlvKYrn6IP0/7srB7qHZk/ntXOae3wJccjrWYU6AY4ea4ixITV79rgPGNHMqKGe6gzpbcm8bzQwJuup0J6qX00cZ/w38XfLBQKBgQCRGpCY37e0rm7aFfGCDjRnAhMfHCRNGW6PUaTvZinNmhf5d+PwFEbCcESNQjzz2NSExhiNGHeGh5gTE4jWN9seaxD+K7SKPjFBEy6fUu/+eqveIXCMWkbxaizeFrvf9H4Y4PZtgCQUZcMMnuxfZXfM/8SSm4mzxsOG9ruaMx7KMQ==";
 const TEST_UWINPAY_PUBLIC_KEY =
-  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2qdHQyWkLv5wjBM8DJivZvLSNYSpa2NpTv3eyw5eYMFPNoPbmHI99ag6x3p1bl6Jzgo/hWXyor4qqXuHmnioN/O76rVhs0Aqt2X/f4hEH70W1SMKRIV2FNromasjqmsmnwXJUxcGBtFY/z6Q+iH8OpFuo0b0Da7cDIWrYpBU0khXvhbvfnrer0YqlfFCfcdWB+IvbMaKTa4RjpnaBRkh4Qx0RqKZc2PASOivI34WgOzXSmcblE1ZKIooTbk6Rehjm+UTGnM+rIPha0j8/QNGu0FcY5R6nylAUN1TlwTnd1voHTiWq6elTBZ0MzFi7Z2fAO+tZKh4JlBaN4rRHDke7QIDAQAB";
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3GAdsOTEP9wU9yZcQsxRsMN1CHqx6Ace+Fl9f/WwZAtI/VVUw6iClydlgx4LRljo+ptRs1OPi161Ed5dPIX65eFCTingd9LEJciI4ogIHHNlruHPB+KEyl9gI/Mk4cYk4XP2RS/Hlfcs33g6OtwiOGhXjYlbL4iuVvVwGAboleQflzntaPYui75cEffUpBfQmt5pvqs6zvlDXuTM0Okzdyssi6soMklV1Vzwcp5hlCYsRHStiX3GIg5fQjQCNoSpRpEVqERolozd2ncgJDakug34yGISaE04fhF5XIPbJTU8ikJfHmeqvO5kLfdb+iZAPyJH3mghrB1Kq8z1UYb3LwIDAQAB";
 
 const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
 const UWINPAY_PRIVATE_KEY_RAW = (
@@ -29,7 +29,6 @@ const UWINPAY_PUBLIC_KEY_RAW = (
   process.env.UWINPAY_PUBLIC_KEY || TEST_UWINPAY_PUBLIC_KEY
 ).trim();
 
-// Safe non-secret defaults
 const DEFAULT_UPI_VPA = (process.env.UPI_VPA || "yourname@upi").trim();
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "NovoPay UPI").trim();
 const DEFAULT_GATEWAY_URL = (
@@ -41,7 +40,6 @@ const DEFAULT_WEBHOOK_URL = (
   process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
 ).trim();
 
-// UwinPay India non-secret configuration defaults
 const UWINPAY_BASE_URL = (
   process.env.UWINPAY_BASE_URL || "https://in-v2.uwinpay.com"
 )
@@ -50,9 +48,11 @@ const UWINPAY_BASE_URL = (
 const UWINPAY_PAYIN_PATH = (process.env.UWINPAY_PAYIN_PATH || "/pay").trim();
 const UWINPAY_QUERY_PATH = (process.env.UWINPAY_QUERY_PATH || "/pay/query").trim();
 const UWINPAY_MERCHANT_CODE = (
-  process.env.UWINPAY_MERCHANT_CODE || "800851"
+  process.env.UWINPAY_MERCHANT_CODE || "100000"
 ).trim();
-const UWINPAY_ACCOUNT_TYPE = (process.env.UWINPAY_ACCOUNT_TYPE || "UPI").trim();
+const UWINPAY_ACCOUNT_TYPE = (
+  process.env.UWINPAY_ACCOUNT_TYPE || "UPI/IFSC"
+).trim();
 
 const EXTERNAL_REDIRECT_DIRECT =
   process.env.EXTERNAL_REDIRECT_DIRECT === undefined ||
@@ -67,14 +67,27 @@ const ALLOW_UWINPAY_FALLBACK =
 
 function normalizePem(keyStr, type) {
   if (!keyStr) return "";
-  const cleaned = keyStr.replace(/\\n/g, "\n").trim();
-  if (cleaned.includes("BEGIN ")) return cleaned;
+  const cleaned = keyStr
+    .replace(/-----BEGIN (RSA )?(PRIVATE|PUBLIC) KEY-----/g, "")
+    .replace(/-----END (RSA )?(PRIVATE|PUBLIC) KEY-----/g, "")
+    .replace(/\\n/g, "")
+    .replace(/\s+/g, "")
+    .trim();
+  if (!cleaned) return "";
   const wrapped = cleaned.match(/.{1,64}/g)?.join("\n") || cleaned;
   return `-----BEGIN ${type}-----\n${wrapped}\n-----END ${type}-----`;
 }
 
 const UWINPAY_PRIVATE_KEY = normalizePem(UWINPAY_PRIVATE_KEY_RAW, "PRIVATE KEY");
 const UWINPAY_PUBLIC_KEY = normalizePem(UWINPAY_PUBLIC_KEY_RAW, "PUBLIC KEY");
+
+function normalizeIpv4(rawIp) {
+  const cleaned = String(rawIp || "")
+    .split(",")[0]
+    .replace(/^::ffff:/i, "")
+    .trim();
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(cleaned) ? cleaned : "103.0.0.1";
+}
 
 function getWebhookOrigin() {
   try {
@@ -263,6 +276,7 @@ async function createUwinpayOrder({
     ? UWINPAY_PAYIN_PATH
     : `/${UWINPAY_PAYIN_PATH}`;
   const requestUrl = `${UWINPAY_BASE_URL}${pathPart}`;
+  const resolvedIp = normalizeIpv4(customerIp);
 
   const debugInfo = {
     requestUrl,
@@ -270,14 +284,14 @@ async function createUwinpayOrder({
     merchantCode: UWINPAY_MERCHANT_CODE || "",
     hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
     accountType: UWINPAY_ACCOUNT_TYPE,
+    customerIp: resolvedIp,
     httpStatus: null,
     uwinpayResponse: null,
     errorMessage: null
   };
 
   if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
-    debugInfo.errorMessage =
-      "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY";
+    debugInfo.errorMessage = "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY";
     const err = new Error(debugInfo.errorMessage);
     err.debug = debugInfo;
     throw err;
@@ -295,7 +309,7 @@ async function createUwinpayOrder({
     page_url: returnUrl,
     order_time: Math.floor(Date.now() / 1000),
     description: String(note || `Order ${orderId}`).slice(0, 64),
-    ...(customerIp ? { customer_ip: customerIp } : {})
+    customer_ip: resolvedIp
   };
 
   try {
