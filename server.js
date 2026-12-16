@@ -54,10 +54,11 @@ const UWINPAY_ACCOUNT_TYPE = (
   process.env.UWINPAY_ACCOUNT_TYPE || "UPI/IFSC"
 ).trim();
 
+// false = user stays on NovoPay's /pay page while UwinPay powers the order behind the scenes
 const EXTERNAL_REDIRECT_DIRECT =
   process.env.EXTERNAL_REDIRECT_DIRECT === undefined ||
   String(process.env.EXTERNAL_REDIRECT_DIRECT).trim() === ""
-    ? true
+    ? false
     : String(process.env.EXTERNAL_REDIRECT_DIRECT).trim().toLowerCase() === "true";
 
 const ALLOW_UWINPAY_FALLBACK =
@@ -794,17 +795,31 @@ app.get("/pay", (req, res) => {
     }
     .row { display: flex; justify-content: space-between; margin: 8px 0; font-size: 14px; }
     .muted { color: #94a3b8; }
+    .box {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0b1120;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 13px;
+      word-break: break-all;
+    }
     .btn {
       display: block;
       width: 100%;
       text-align: center;
-      margin-top: 16px;
+      margin-top: 12px;
       padding: 12px 16px;
       border-radius: 10px;
       background: #22c55e;
       color: #052e16;
       font-weight: 700;
       text-decoration: none;
+      box-sizing: border-box;
+    }
+    .btn-secondary {
+      background: #1e293b;
+      color: #f8fafc;
     }
   </style>
 </head>
@@ -814,16 +829,34 @@ app.get("/pay", (req, res) => {
     <div class="row"><span class="muted">Order ID</span><span>${checkoutInit.order_id}</span></div>
     <div class="row"><span class="muted">Amount</span><span>₹${checkoutInit.amount}</span></div>
     <div class="row"><span class="muted">Status</span><span id="st">${checkoutInit.status}</span></div>
-    <a id="payBtn" class="btn" href="#">Continue to Payment</a>
+    <div class="box">
+      <div class="muted" style="margin-bottom:4px">UPI ID / Reference</div>
+      <div id="upiText">${checkoutInit.upi_id || "Generated via gateway"}</div>
+    </div>
+    <a id="upiBtn" class="btn" href="#">Open UPI App</a>
+    <a id="webPayBtn" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">Open Payment Link</a>
   </div>
   <script>
     const init = ${JSON.stringify(checkoutInit)};
-    const target = init.payment_url_override || init.upi_intent_override || "#";
-    const btn = document.getElementById("payBtn");
-    btn.href = target;
-    if (target !== "#") {
-      window.location.href = target;
-    }
+    const upiHref = init.upi_intent_override || init.payment_url_override || "#";
+    const webHref = init.payment_url_override || init.upi_intent_override || "#";
+
+    const upiBtn = document.getElementById("upiBtn");
+    const webPayBtn = document.getElementById("webPayBtn");
+    upiBtn.href = upiHref;
+    webPayBtn.href = webHref;
+    if (upiHref === "#") upiBtn.style.display = "none";
+    if (webHref === "#" || webHref === upiHref) webPayBtn.style.display = "none";
+
+    setInterval(async () => {
+      try {
+        const r = await fetch(init.status_url, { cache: "no-store" });
+        const j = await r.json();
+        if (j?.data?.status) {
+          document.getElementById("st").textContent = j.data.status;
+        }
+      } catch (_) {}
+    }, 4000);
   </script>
 </body>
 </html>`);
