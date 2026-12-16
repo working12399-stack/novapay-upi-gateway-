@@ -15,10 +15,19 @@ app.use((req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
-// Secrets stay strictly in environment variables (never hardcoded in source)
+// Temporary test keys/config for immediate testing (rotate & remove after testing)
+const TEST_UWINPAY_PRIVATE_KEY =
+  "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDap0dDJaQu/nCMEzwMmK9m8tI1hKlrY2lO/d7LDl5gwU82g9uYcj31qDrHenVuXonOCj+FZfKiviqpe4eaeKg387vqtWGzQCq3Zf9/iEQfvRbVIwpEhXYU2uiZqyOqayafBclTFwYG0Vj/PpD6Ifw6kW6jRvQNrtwMhatikFTSSFe+Fu9+et6vRiqV8UJ9x1YH4i9sxopNrhGOmdoFGSHhDHRGoplzY8BI6K8jfhaA7NdKZxuUTVkoiihNuTpF6GOb5RMacz6sg+FrSPz9A0a7QVxjlHqfKUBQ3VOXBOd3W+gdOJarp6VMFnQzMWLtnZ8A761kqHgmUFo3itEcOR7tAgMBAAECggEAAVCEIyk0xXuOHal38PNyCoJnNR8pDZY5adoo3rulYZuH6GH+jfoR2Uo7oDtiPVmgJnb1Ts4AGW5fP0mY1Rrol/2FIbIZdkRqfVPFp3SgRDiUzI87XpIW1aVDRLk8q6edQdN9FFzNEnlruY0cvgQ6SffZ3G1uxi5I8GJVV3BasjDuTarte4K7ssOA4GJGG2c/7Y/s4NfDppyOOoQg8CVKldSyEPOpRPPCSD1OTwSpB8kC4aUbcyzEODsuov5toVAliGiemoWQPEHKUKiL3q5KkCy0AZWgYHfJ8vYXjZPGjCO+e14r8ci6ff/iFsOa++GODtlYBjET3e5fmytqBxoDAQKBgQDnTS1HiTvxk8Ytu9eQKFG2scUF9p94NRqd1R+wITzntP9lq1OeSuINDWVd8gChFq57c0TlH8X3GIJesEdYzPfLdOWmAwDnhKe3VpXtttU6vUj39AIyWRi1GNQz6TQff5EippkOO5EauoTqE00gYqOfI9Cjx/+1FKpHn2Q2dqvLzQKBgQDyAFtDnL19rY/QvhBH/DZhu5HUftThxUY8cxKPEn4wWLN1fuWUGYtLRi0xy4AGqzDuQbMLY36uFZ32+52odnxjz9UvRh6uVqAEGqMfXsP6y8RLjv92/nwhePvLbUb0NK3HVwK9vut6gG5lUXiQ2JiTvlJzLC/fAJlg3FxnoaC/oQKBgQCK3lAoGeGuaY1bWeLS/xIIQPTMXsRhlGh1iEZtJZd+ebG4pcMfT1Ami/tnCuuLy6VYIt2jPo9JiiKDnQxI6U6AjZ9vK3B4j7FuJoL/ZHzitlA/5fUHq2xlFhIZVJLhsmI9zo4n+GVnCcLREmOE5RPdcNBL9MC2REDznWO6O0drpQKBgQCYKwM4A4HfWdhZgHmKWhvz3la3UD0Z7crZTd44mn9AdTX6xp0jP+Cnp2vZqMVK7DArUKJ9ocVRP4SBffvHpyFWPaQmQqgeJZgenIU/v33p4GEAxdz6/NAe2A0z//WirtEqzBqMJ1W4RLOl/9GY+qkOFZmQlBNR3PWUw1tTSn1ioQKBgEj4lgyqm28NGzunn/DwGwQs1d7zL6K7+2ir0DraOXt7wrf9uy6p8Qg5K98umoQm5u+5P8hC+NBhf7rE0+YtALTfX+Kb6pk7X19qQrJ5iGTv+8LFJ2E/r8Q5kBJMdUcLlkdA/HJm7s0qSrKQT3VYDB4Tgxgr9me2LDjtKlfNjZ9z";
+const TEST_UWINPAY_PUBLIC_KEY =
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2qdHQyWkLv5wjBM8DJivZvLSNYSpa2NpTv3eyw5eYMFPNoPbmHI99ag6x3p1bl6Jzgo/hWXyor4qqXuHmnioN/O76rVhs0Aqt2X/f4hEH70W1SMKRIV2FNromasjqmsmnwXJUxcGBtFY/z6Q+iH8OpFuo0b0Da7cDIWrYpBU0khXvhbvfnrer0YqlfFCfcdWB+IvbMaKTa4RjpnaBRkh4Qx0RqKZc2PASOivI34WgOzXSmcblE1ZKIooTbk6Rehjm+UTGnM+rIPha0j8/QNGu0FcY5R6nylAUN1TlwTnd1voHTiWq6elTBZ0MzFi7Z2fAO+tZKh4JlBaN4rRHDke7QIDAQAB";
+
 const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
-const UWINPAY_PRIVATE_KEY_RAW = (process.env.UWINPAY_PRIVATE_KEY || "").trim();
-const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
+const UWINPAY_PRIVATE_KEY_RAW = (
+  process.env.UWINPAY_PRIVATE_KEY || TEST_UWINPAY_PRIVATE_KEY
+).trim();
+const UWINPAY_PUBLIC_KEY_RAW = (
+  process.env.UWINPAY_PUBLIC_KEY || TEST_UWINPAY_PUBLIC_KEY
+).trim();
 
 // Safe non-secret defaults
 const DEFAULT_UPI_VPA = (process.env.UPI_VPA || "yourname@upi").trim();
@@ -268,7 +277,7 @@ async function createUwinpayOrder({
 
   if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
     debugInfo.errorMessage =
-      "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY (private key must be supplied via env)";
+      "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY";
     const err = new Error(debugInfo.errorMessage);
     err.debug = debugInfo;
     throw err;
