@@ -763,6 +763,7 @@ app.get("/pay", (req, res) => {
     merchant_name: MERCHANT_DISPLAY_NAME,
     note: order.note || order.order_id,
     status: order.status || "PENDING",
+    utr: order.utr || "",
     status_url: `/api/h2h/order/${encodeURIComponent(order.order_id)}`,
     utr_submit_url: `/api/orders/${encodeURIComponent(order.order_id)}/utr`
   };
@@ -804,11 +805,21 @@ app.get("/pay", (req, res) => {
       font-size: 13px;
       word-break: break-all;
     }
+    .qr-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 12px;
+      background: #ffffff;
+      color: #0f172a;
+    }
     .btn {
       display: block;
       width: 100%;
       text-align: center;
-      margin-top: 12px;
+      margin-top: 10px;
       padding: 12px 16px;
       border-radius: 10px;
       background: #22c55e;
@@ -817,11 +828,27 @@ app.get("/pay", (req, res) => {
       text-decoration: none;
       box-sizing: border-box;
     }
+    .btn-app {
+      background: #1d4ed8;
+      color: #ffffff;
+    }
     .btn-secondary {
       background: #1e293b;
       color: #f8fafc;
     }
+    .paid-banner {
+      display: none;
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #86efac;
+      font-weight: 700;
+      text-align: center;
+    }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 </head>
 <body>
   <div class="card">
@@ -829,34 +856,92 @@ app.get("/pay", (req, res) => {
     <div class="row"><span class="muted">Order ID</span><span>${checkoutInit.order_id}</span></div>
     <div class="row"><span class="muted">Amount</span><span>₹${checkoutInit.amount}</span></div>
     <div class="row"><span class="muted">Status</span><span id="st">${checkoutInit.status}</span></div>
+    <div id="utrRow" class="row" style="display:none"><span class="muted">UTR</span><span id="utrVal"></span></div>
+
+    <div id="qrBox" class="qr-wrap" style="display:none">
+      <div id="qrcode"></div>
+      <div style="margin-top:8px;font-size:12px">Scan with any UPI app to pay</div>
+    </div>
+
     <div class="box">
       <div class="muted" style="margin-bottom:4px">UPI ID / Reference</div>
       <div id="upiText">${checkoutInit.upi_id || "Generated via gateway"}</div>
     </div>
-    <a id="upiBtn" class="btn" href="#">Open UPI App</a>
-    <a id="webPayBtn" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">Open Payment Link</a>
+
+    <a id="upiBtn" class="btn" href="#">Pay with UPI App</a>
+    <a id="paytmBtn" class="btn btn-app" href="#">Pay with Paytm</a>
+    <a id="phonepeBtn" class="btn btn-app" href="#">Pay with PhonePe</a>
+    <a id="webPayBtn" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">Open Checkout Link</a>
+
+    <div id="paidBanner" class="paid-banner">Payment Confirmed</div>
   </div>
   <script>
     const init = ${JSON.stringify(checkoutInit)};
+    const qrPayload = init.upi_intent_override || init.payment_url_override || "";
     const upiHref = init.upi_intent_override || init.payment_url_override || "#";
-    const webHref = init.payment_url_override || init.upi_intent_override || "#";
 
     const upiBtn = document.getElementById("upiBtn");
+    const paytmBtn = document.getElementById("paytmBtn");
+    const phonepeBtn = document.getElementById("phonepeBtn");
     const webPayBtn = document.getElementById("webPayBtn");
-    upiBtn.href = upiHref;
-    webPayBtn.href = webHref;
-    if (upiHref === "#") upiBtn.style.display = "none";
-    if (webHref === "#" || webHref === upiHref) webPayBtn.style.display = "none";
 
-    setInterval(async () => {
+    upiBtn.href = upiHref;
+    if (upiHref === "#") upiBtn.style.display = "none";
+
+    if (init.paytm_url) {
+      paytmBtn.href = init.paytm_url;
+    } else {
+      paytmBtn.style.display = "none";
+    }
+
+    if (init.phonepe_url) {
+      phonepeBtn.href = init.phonepe_url;
+    } else {
+      phonepeBtn.style.display = "none";
+    }
+
+    if (init.payment_url_override && init.payment_url_override !== upiHref) {
+      webPayBtn.href = init.payment_url_override;
+    } else {
+      webPayBtn.style.display = "none";
+    }
+
+    function applyStatus(st, utr) {
+      document.getElementById("st").textContent = st;
+      if (utr) {
+        document.getElementById("utrRow").style.display = "flex";
+        document.getElementById("utrVal").textContent = utr;
+      }
+      if (String(st).toUpperCase() === "PAID") {
+        document.getElementById("paidBanner").style.display = "block";
+      }
+    }
+
+    applyStatus(init.status, init.utr);
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (qrPayload && typeof QRCode !== "undefined") {
+        document.getElementById("qrBox").style.display = "flex";
+        new QRCode(document.getElementById("qrcode"), {
+          text: qrPayload,
+          width: 176,
+          height: 176
+        });
+      }
+    });
+
+    const poller = setInterval(async () => {
       try {
         const r = await fetch(init.status_url, { cache: "no-store" });
         const j = await r.json();
         if (j?.data?.status) {
-          document.getElementById("st").textContent = j.data.status;
+          applyStatus(j.data.status, j.data.utr);
+          if (String(j.data.status).toUpperCase() === "PAID") {
+            clearInterval(poller);
+          }
         }
       } catch (_) {}
-    }, 4000);
+    }, 3000);
   </script>
 </body>
 </html>`);
