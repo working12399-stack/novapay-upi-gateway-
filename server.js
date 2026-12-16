@@ -241,10 +241,28 @@ async function createUwinpayOrder({
   payer = {},
   customerIp = ""
 }) {
+  const pathPart = UWINPAY_PAYIN_PATH.startsWith("/")
+    ? UWINPAY_PAYIN_PATH
+    : `/${UWINPAY_PAYIN_PATH}`;
+  const requestUrl = `${UWINPAY_BASE_URL}${pathPart}`;
+
+  const debugInfo = {
+    requestUrl,
+    hasMerchantCode: Boolean(UWINPAY_MERCHANT_CODE),
+    merchantCode: UWINPAY_MERCHANT_CODE || "",
+    hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
+    accountType: UWINPAY_ACCOUNT_TYPE,
+    httpStatus: null,
+    uwinpayResponse: null,
+    errorMessage: null
+  };
+
   if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
-    throw new Error(
-      "UwinPay credentials missing: ensure UWINPAY_MERCHANT_CODE and UWINPAY_PRIVATE_KEY are set"
-    );
+    debugInfo.errorMessage =
+      "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY in environment";
+    const err = new Error(debugInfo.errorMessage);
+    err.debug = debugInfo;
+    throw err;
   }
 
   const reqPayload = {
@@ -261,32 +279,45 @@ async function createUwinpayOrder({
     description: String(note || `Order ${orderId}`).slice(0, 64),
     ...(customerIp ? { customer_ip: customerIp } : {})
   };
-  reqPayload.sign = signUwinpayParams(reqPayload);
 
-  const pathPart = UWINPAY_PAYIN_PATH.startsWith("/")
-    ? UWINPAY_PAYIN_PATH
-    : `/${UWINPAY_PAYIN_PATH}`;
-  const resp = await fetch(`${UWINPAY_BASE_URL}${pathPart}`, {
+  try {
+    reqPayload.sign = signUwinpayParams(reqPayload);
+  } catch (signErr) {
+    debugInfo.errorMessage = `RSA signing failed: ${signErr.message}`;
+    const err = new Error(debugInfo.errorMessage);
+    err.debug = debugInfo;
+    throw err;
+  }
+
+  const resp = await fetch(requestUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(reqPayload)
   });
 
+  debugInfo.httpStatus = resp.status;
   const rawText = await resp.text();
   let data = {};
   try {
     data = rawText ? JSON.parse(rawText) : {};
+    debugInfo.uwinpayResponse = data;
   } catch (_) {
-    throw new Error(`Invalid UwinPay response (HTTP ${resp.status}): ${rawText.slice(0, 200)}`);
+    debugInfo.uwinpayResponse = rawText.slice(0, 500);
+    debugInfo.errorMessage = `Non-JSON UwinPay response (HTTP ${resp.status}): ${rawText.slice(0, 250)}`;
+    const err = new Error(debugInfo.errorMessage);
+    err.debug = debugInfo;
+    throw err;
   }
 
   const codeNum = data?.code !== undefined ? Number(data.code) : undefined;
   if (!resp.ok || (codeNum !== undefined && codeNum !== 200 && codeNum !== 0)) {
-    throw new Error(
+    debugInfo.errorMessage =
       data?.message ||
-        data?.msg ||
-        `UwinPay error (HTTP ${resp.status}, code ${data?.code}): ${rawText.slice(0, 200)}`
-    );
+      data?.msg ||
+      `UwinPay rejected request (HTTP ${resp.status}, code ${data?.code})`;
+    const err = new Error(debugInfo.errorMessage);
+    err.debug = debugInfo;
+    throw err;
   }
 
   const d = data?.data || data || {};
@@ -302,9 +333,10 @@ async function createUwinpayOrder({
   ).trim();
 
   if (!paymentUrl) {
-    throw new Error(
-      `UwinPay returned no payment URL in response: ${JSON.stringify(data).slice(0, 300)}`
-    );
+    debugInfo.errorMessage = "UwinPay returned success code without a payment URL field";
+    const err = new Error(debugInfo.errorMessage);
+    err.debug = debugInfo;
+    throw err;
   }
 
   return {
@@ -315,7 +347,8 @@ async function createUwinpayOrder({
     upi_vpa: parsed.upi_vpa,
     paytm_url: parsed.paytm_url,
     phonepe_url: parsed.phonepe_url,
-    extra_parsed: parsed.extra_parsed
+    extra_parsed: parsed.extra_parsed,
+    debug: debugInfo
   };
 }
 
@@ -418,6 +451,8 @@ async function createOrderRecord({
     EXTERNAL_REDIRECT_DIRECT || Boolean(UWINPAY_MERCHANT_CODE || UWINPAY_PRIVATE_KEY);
 
   let ext = null;
+  let uwinpayDebug = null;
+
   if (shouldUseUwinpay) {
     try {
       ext = await createUwinpayOrder({
@@ -429,8 +464,11 @@ async function createOrderRecord({
         payer: { name, mobile, email },
         customerIp: customer_ip
       });
+      uwinpayDebug = ext?.debug || null;
     } catch (err) {
+      uwinpayDebug = err?.debug || { errorMessage: err.message };
       if (!ALLOW_UWINPAY_FALLBACK) {
+        err.debug = uwinpayDebug;
         throw err;
       }
       console.warn("UwinPay failed, falling back to local option:", err.message);
@@ -474,7 +512,8 @@ async function createOrderRecord({
     notify_url: webhookTarget,
     status: "PENDING",
     utr: "",
-    submitted_utr: ""
+    submitted_utr: "",
+    uwinpay_debug: uwinpayDebug
   };
 
   orders.set(orderId, order);
@@ -488,11 +527,30 @@ app.get("/health", (req, res) => {
     hasSecret: Boolean(WEBHOOK_SECRET),
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
+    allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
     uwinpayBaseUrl: UWINPAY_BASE_URL,
+    uwinpayPayinPath: UWINPAY_PAYIN_PATH,
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
     gatewayUrl: getRequestBaseUrl(req),
     webhookUrl: DEFAULT_WEBHOOK_URL,
     ordersCount: orders.size
+  });
+});
+
+app.get("/api/debug/uwinpay-config", (req, res) => {
+  res.json({
+    uwinpayBaseUrl: UWINPAY_BASE_URL,
+    uwinpayPayinPath: UWINPAY_PAYIN_PATH,
+    uwinpayQueryPath: UWINPAY_QUERY_PATH,
+    uwinpayMerchantCode: UWINPAY_MERCHANT_CODE || "(empty)",
+    uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
+    externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
+    allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
+    privateKeyRawLength: UWINPAY_PRIVATE_KEY_RAW.length,
+    privateKeyNormalizedLength: UWINPAY_PRIVATE_KEY.length,
+    privateKeyStartsWithBegin: UWINPAY_PRIVATE_KEY.startsWith("-----BEGIN "),
+    publicKeyRawLength: UWINPAY_PUBLIC_KEY_RAW.length,
+    publicKeyNormalizedLength: UWINPAY_PUBLIC_KEY.length
   });
 });
 
@@ -557,7 +615,11 @@ app.post("/api/h2h/create-order", async (req, res) => {
     return res.json({ code: 200, data: order });
   } catch (err) {
     console.error("Create order error:", err);
-    return res.status(502).json({ code: 502, message: err.message || "Order creation failed" });
+    return res.status(502).json({
+      code: 502,
+      message: err.message || "Order creation failed",
+      uwinpay_debug: err?.debug || null
+    });
   }
 });
 
@@ -588,7 +650,11 @@ app.get("/test-create", async (req, res) => {
     }
     return res.redirect(order.checkout_url);
   } catch (err) {
-    return res.status(502).send(err.message || "Failed to create test order");
+    return res.status(502).json({
+      code: 502,
+      message: err.message || "Failed to create test order",
+      uwinpay_debug: err?.debug || null
+    });
   }
 });
 
