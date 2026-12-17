@@ -15,21 +15,20 @@ app.use((req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
-// Temporary test keys from signature_util.js for Test Merchant 100000 (rotate/remove after testing)
-const TEST_UWINPAY_PRIVATE_KEY =
-  "MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQC2Fr43Dj/+CEmCJKgN81uUS3vyUp4BRI3Vzi2ZZlOCwmWuigfHLHW2K49qoKy7TOB84l/rj3NvU6vCioMLl2OK88nfXCmfQQCIu7ZHStNh1RglgXhP/f4L/rq0EjNulK4qD4Us3FBO+7/s0OfYXncd/RI8UAm1ptGf5V4uqAkaxhZr806aed4KwpXFZU4iReFJYT2XXO8CZKfQN2Uh14jr1b79r0bOAHEuk5+EhQgT9KjtufMJjnQMoXTpMcxzfA0qkp4X2Qc61WnwT4l4k4XpYF+erMvO5rays7VwxLgHI+QThm1tCi0gkff3o1/z/ce3XqpuyuHdwRfiuF1gfw7XAgMBAAECggEBAIepXCByqnSeQf4HR3nVVOagcoDw0q2JIM8pZEnEtfVW1iD6z56x3iVSQPClMuv888e3dNVwtAU+ZlpzjfzF1rEAvud9p7jx2e8FQ2HMOr7J38qZskSOrIbNSta8NLtvZG8LzyHEJsUhxTUv03wdrUuXb82lqAZBei5R2iCSqu3ZY187ZfjCJiNCICRWQaS0wubEnXXQa88cWF3ftb2aCqegPzwD0Ko2zaCC3367w/Yk4zJsrTxVzlyM6PZlcaJdqSg/6b6jH10ngDYFxxo+AQ4bagyRVWdQ84K8Fn0q9IjhKVtp7+82YzvGTpAa4dDK4e2/EGfUxXRL7nLxUuVca7ECgYEAzWKwi0BY41/d6E+EKTnCQRXPVACVL8a1vqf1eQ5laSHkhvjS8OgAKYgu2rbwxvz1B0vHUO5vNS5cdqOLgnLf0mHH9fpZq4TKdOjKlA7xvXgVD5Jjm9jLgSK7VVBNBKp7LnCh2aCuVfjv7Ydho162OcWQVgzJzYaxryw/TvT3GbkCgYEA4vZRrFGZC1/206XnPJSib4sq1Xgmudct6isCeogqp830I9D7Hm69yKL6UfECjDDpBupOnkNEeku4kTimaNUMxJTT79TTMEbRiKy9+xnmrgBjkjxYskBzPtAMCnMZpeNn3jrWt9/kedgiwTJlxFgvNRqWCOOwXKljljT7gMbbdQ8CgYEAnEsNreo5uk2pwK9CE10wxfai33nSDZlZlMybsJOT+H0iOtP/MfRaq0BG54lvkP3OOM8hziSj3AR7uIycDZj9WkuurzDkK/HRX0YHYsQ8kcJfxInR4zcHJi4YAMQq1/Ij6yMrB0GPaT0W19q+ImRgp3YAcHsq1ow5iuRRCPTBVYECgYAgvYO+pe6781X55h7bYF2mVZ8SOEjt2hqngxjScD4nAtDLMeRn2XXLMaeGlovViWC0PKymq/F+6tlvKYrn6IP0/7srB7qHZk/ntXOae3wJccjrWYU6AY4ea4ixITV79rgPGNHMqKGe6gzpbcm8bzQwJuup0J6qX00cZ/w38XfLBQKBgQCRGpCY37e0rm7aFfGCDjRnAhMfHCRNGW6PUaTvZinNmhf5d+PwFEbCcESNQjzz2NSExhiNGHeGh5gTE4jWN9seaxD+K7SKPjFBEy6fUu/+eqveIXCMWkbxaizeFrvf9H4Y4PZtgCQUZcMMnuxfZXfM/8SSm4mzxsOG9ruaMx7KMQ==";
-const TEST_UWINPAY_PUBLIC_KEY =
-  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3GAdsOTEP9wU9yZcQsxRsMN1CHqx6Ace+Fl9f/WwZAtI/VVUw6iClydlgx4LRljo+ptRs1OPi161Ed5dPIX65eFCTingd9LEJciI4ogIHHNlruHPB+KEyl9gI/Mk4cYk4XP2RS/Hlfcs33g6OtwiOGhXjYlbL4iuVvVwGAboleQflzntaPYui75cEffUpBfQmt5pvqs6zvlDXuTM0Okzdyssi6soMklV1Vzwcp5hlCYsRHStiX3GIg5fQjQCNoSpRpEVqERolozd2ncgJDakug34yGISaE04fhF5XIPbJTU8ikJfHmeqvO5kLfdb+iZAPyJH3mghrB1Kq8z1UYb3LwIDAQAB";
+// Merchant 800851 keys (prefer setting UWINPAY_PRIVATE_KEY and UWINPAY_PUBLIC_KEY in Render env vars)
+const PRODUCTION_UWINPAY_PRIVATE_KEY = "PASTE_800851_PRIVATE_KEY_HERE";
+const PRODUCTION_UWINPAY_PUBLIC_KEY = "PASTE_800851_PUBLIC_KEY_HERE";
 
-const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
+const WEBHOOK_SECRET = (
+  process.env.WEBHOOK_SECRET || "48811fcf2ef32dfdc79224cbe9ee4735"
+).trim();
 const UWINPAY_PRIVATE_KEY_RAW = (
-  process.env.UWINPAY_PRIVATE_KEY || TEST_UWINPAY_PRIVATE_KEY
+  process.env.UWINPAY_PRIVATE_KEY || PRODUCTION_UWINPAY_PRIVATE_KEY
 ).trim();
 const UWINPAY_PUBLIC_KEY_RAW = (
-  process.env.UWINPAY_PUBLIC_KEY || TEST_UWINPAY_PUBLIC_KEY
+  process.env.UWINPAY_PUBLIC_KEY || PRODUCTION_UWINPAY_PUBLIC_KEY
 ).trim();
 
-const DEFAULT_UPI_VPA = (process.env.UPI_VPA || "yourname@upi").trim();
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "NovoPay UPI").trim();
 const DEFAULT_GATEWAY_URL = (
   process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
@@ -48,7 +47,7 @@ const UWINPAY_BASE_URL = (
 const UWINPAY_PAYIN_PATH = (process.env.UWINPAY_PAYIN_PATH || "/pay").trim();
 const UWINPAY_QUERY_PATH = (process.env.UWINPAY_QUERY_PATH || "/pay/query").trim();
 const UWINPAY_MERCHANT_CODE = (
-  process.env.UWINPAY_MERCHANT_CODE || "100000"
+  process.env.UWINPAY_MERCHANT_CODE || "800851"
 ).trim();
 const UWINPAY_ACCOUNT_TYPE = (
   process.env.UWINPAY_ACCOUNT_TYPE || "UPI/IFSC"
@@ -67,7 +66,7 @@ const ALLOW_UWINPAY_FALLBACK =
     .toLowerCase() === "true";
 
 function normalizePem(keyStr, type) {
-  if (!keyStr) return "";
+  if (!keyStr || keyStr.startsWith("PASTE_")) return "";
   const cleaned = keyStr
     .replace(/-----BEGIN (RSA )?(PRIVATE|PUBLIC) KEY-----/g, "")
     .replace(/-----END (RSA )?(PRIVATE|PUBLIC) KEY-----/g, "")
@@ -197,7 +196,7 @@ function verifyUwinpaySignature(payload) {
   }
 }
 
-function parseUwinpayExtraAndUpi(referenceStr, extraStr) {
+function parseUwinpayExtraAndUpi(referenceStr, extraStr, dataObj = {}) {
   let extraObj = {};
   if (typeof extraStr === "string" && extraStr.trim()) {
     try {
@@ -209,12 +208,17 @@ function parseUwinpayExtraAndUpi(referenceStr, extraStr) {
   }
 
   const ref = String(referenceStr || "").trim();
-  const paytmUrl = String(extraObj.paytm || "").trim();
-  const phonepeUrl = String(extraObj.phonepe || "").trim();
-  const upiIntent = ref.startsWith("upi://") ? ref : "";
+  const paytmUrl = String(extraObj.paytm || extraObj.paytm_url || "").trim();
+  const phonepeUrl = String(extraObj.phonepe || extraObj.phonepe_url || "").trim();
+  const upiIntent = ref.startsWith("upi://")
+    ? ref
+    : String(extraObj.upi_intent || extraObj.upi_url || dataObj.upi_intent || "").trim();
 
-  let parsedVpa = "";
-  if (upiIntent) {
+  let parsedVpa = String(
+    extraObj.upi_id || extraObj.upi || extraObj.vpa || dataObj.upi_id || dataObj.vpa || ""
+  ).trim();
+
+  if (!parsedVpa && upiIntent) {
     try {
       const u = new URL(upiIntent);
       parsedVpa = String(u.searchParams.get("pa") || "").trim();
@@ -247,7 +251,7 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
         return {
           slot_id: data.selected.slot_id || "SLOT_1",
           type: data.selected.type || "DYNAMIC_QR",
-          upi_id: data.selected.upi_id || DEFAULT_UPI_VPA,
+          upi_id: data.selected.upi_id || "",
           qr_url: data.selected.qr_url || ""
         };
       }
@@ -259,7 +263,7 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
   return {
     slot_id: "DEFAULT",
     type: "DYNAMIC_QR",
-    upi_id: DEFAULT_UPI_VPA,
+    upi_id: "",
     qr_url: ""
   };
 }
@@ -354,7 +358,7 @@ async function createUwinpayOrder({
   }
 
   const d = data?.data || data || {};
-  const parsed = parseUwinpayExtraAndUpi(d?.reference, d?.extra);
+  const parsed = parseUwinpayExtraAndUpi(d?.reference, d?.extra, d);
   const paymentUrl = String(
     d?.pay_link ||
       d?.payUrl ||
@@ -512,7 +516,7 @@ async function createOrderRecord({
     ? {
         slot_id: "UWINPAY",
         type: "DYNAMIC_QR",
-        upi_id: ext.upi_vpa || DEFAULT_UPI_VPA,
+        upi_id: ext.upi_vpa || "",
         qr_url: ""
       }
     : await resolvePaymentOption(merchant_id, slot_id);
@@ -520,7 +524,7 @@ async function createOrderRecord({
   const vpa =
     typeof upi_vpa === "string" && upi_vpa.trim()
       ? upi_vpa.trim()
-      : pickedOption.upi_id || DEFAULT_UPI_VPA;
+      : pickedOption.upi_id || "";
 
   const checkoutUrl =
     EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : defaultCheckoutUrl;
@@ -752,7 +756,8 @@ app.get("/pay", (req, res) => {
   const checkoutInit = {
     order_id: order.order_id,
     amount: order.amount,
-    upi_id: order.upi_vpa || DEFAULT_UPI_VPA,
+    upi_id: order.upi_vpa || "",
+    reference_text: order.external_reference || "",
     upi_intent_override: order.external_upi_intent || "",
     payment_url_override: order.external_payment_url || "",
     paytm_url: order.paytm_url || "",
@@ -863,9 +868,9 @@ app.get("/pay", (req, res) => {
       <div style="margin-top:8px;font-size:12px">Scan with any UPI app to pay</div>
     </div>
 
-    <div class="box">
-      <div class="muted" style="margin-bottom:4px">UPI ID / Reference</div>
-      <div id="upiText">${checkoutInit.upi_id || "Generated via gateway"}</div>
+    <div id="upiBox" class="box" style="display:none">
+      <div id="upiLabel" class="muted" style="margin-bottom:4px">UPI ID</div>
+      <div id="upiText"></div>
     </div>
 
     <a id="upiBtn" class="btn" href="#">Pay with UPI App</a>
@@ -879,6 +884,20 @@ app.get("/pay", (req, res) => {
     const init = ${JSON.stringify(checkoutInit)};
     const qrPayload = init.upi_intent_override || init.payment_url_override || "";
     const upiHref = init.upi_intent_override || init.payment_url_override || "#";
+
+    const upiBox = document.getElementById("upiBox");
+    const upiLabel = document.getElementById("upiLabel");
+    const upiText = document.getElementById("upiText");
+
+    if (init.upi_id) {
+      upiLabel.textContent = "UPI ID";
+      upiText.textContent = init.upi_id;
+      upiBox.style.display = "block";
+    } else if (init.reference_text) {
+      upiLabel.textContent = "Payment Reference";
+      upiText.textContent = init.reference_text;
+      upiBox.style.display = "block";
+    }
 
     const upiBtn = document.getElementById("upiBtn");
     const paytmBtn = document.getElementById("paytmBtn");
