@@ -1166,25 +1166,56 @@ app.get("/pay", (req, res) => {
       refRow.style.display = "block";
     }
 
-    function bindAppButton(el, targetUrl) {
-      const resolved = String(targetUrl || "").trim();
-      el.href = resolved || "#detailsPanel";
+    function buildAppIntent(baseUrl, pkg) {
+      const target = String(baseUrl || "").trim();
+      if (!target) return "";
+      if (target.startsWith("upi://") && pkg) {
+        const withoutScheme = target.replace(/^upi:\/\//i, "");
+        return (
+          "intent://" +
+          withoutScheme +
+          "#Intent;scheme=upi;package=" +
+          pkg +
+          ";end"
+        );
+      }
+      return target;
+    }
+
+    function bindAppButton(el, targetUrl, pkg) {
+      const fallbackUrl = String(targetUrl || "").trim();
+      const intentUrl = pkg ? buildAppIntent(fallbackUrl, pkg) : fallbackUrl;
+      el.href = intentUrl || "#detailsPanel";
+
       el.addEventListener("click", (e) => {
-        if (!resolved) {
+        if (!fallbackUrl) {
           e.preventDefault();
           emptyNotice.style.display = "block";
           detailsPanel.style.display = "block";
           return;
         }
         e.preventDefault();
-        window.location.href = resolved;
+        if (intentUrl && intentUrl.startsWith("intent://")) {
+          window.location.href = intentUrl;
+          setTimeout(() => {
+            if (!document.hidden && fallbackUrl.startsWith("upi://")) {
+              window.location.href = fallbackUrl;
+            }
+          }, 600);
+        } else {
+          window.location.href = intentUrl;
+        }
       });
     }
 
-    bindAppButton(paytmBtn, init.paytm_url || upiHref);
-    bindAppButton(phonepeBtn, init.phonepe_url || upiHref);
-    bindAppButton(gpayBtn, init.gpay_url || upiHref);
-    bindAppButton(upiBtn, upiHref || init.payment_url_override);
+    bindAppButton(paytmBtn, init.paytm_url || upiHref, init.paytm_url ? "" : "net.one97.paytm");
+    bindAppButton(phonepeBtn, init.phonepe_url || upiHref, init.phonepe_url ? "" : "com.phonepe.app");
+    bindAppButton(
+      gpayBtn,
+      init.gpay_url || upiHref,
+      init.gpay_url ? "" : "com.google.android.apps.nbu.paisa.user"
+    );
+    bindAppButton(upiBtn, upiHref || init.payment_url_override, "");
 
     otherBtn.addEventListener("click", () => {
       const isOpen = detailsPanel.style.display === "block";
