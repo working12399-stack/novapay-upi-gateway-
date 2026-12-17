@@ -129,7 +129,10 @@ function validateBankPayoutInput({ account_number, account_code, amount }) {
     return { ok: false, error: "Invalid account_number (must be 9 to 18 digits)" };
   }
   if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-    return { ok: false, error: "Invalid IFSC / account_code (expected 11-character format like HDFC0000123)" };
+    return {
+      ok: false,
+      error: "Invalid IFSC / account_code (expected 11-character format like HDFC0000123)"
+    };
   }
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     return { ok: false, error: "Invalid amount (must be greater than 0)" };
@@ -163,10 +166,15 @@ function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
   return "PENDING";
 }
 
-const DATA_FILE = path.resolve("./orders.json");
-const PAYOUTS_FILE = path.resolve("./payouts.json");
+// Persistent-disk-friendly paths (e.g., ORDERS_FILE=/var/data/orders.json, PAYOUTS_FILE=/var/data/payouts.json)
+const DATA_FILE = path.resolve((process.env.ORDERS_FILE || "./orders.json").trim());
+const PAYOUTS_FILE = path.resolve((process.env.PAYOUTS_FILE || "./payouts.json").trim());
 const orders = new Map();
 const payouts = new Map();
+
+function ensureParentDir(filePath) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+}
 
 function loadOrders() {
   try {
@@ -177,7 +185,7 @@ function loadOrders() {
         orders.set(key, val);
       }
     }
-    console.log(`Loaded ${orders.size} orders from disk`);
+    console.log(`Loaded ${orders.size} orders from ${DATA_FILE}`);
   } catch (err) {
     console.error("Failed to load orders:", err.message);
   }
@@ -185,6 +193,7 @@ function loadOrders() {
 
 function saveOrders() {
   try {
+    ensureParentDir(DATA_FILE);
     const obj = Object.fromEntries(orders.entries());
     fs.writeFileSync(DATA_FILE, JSON.stringify(obj, null, 2));
   } catch (err) {
@@ -201,7 +210,7 @@ function loadPayouts() {
         payouts.set(key, val);
       }
     }
-    console.log(`Loaded ${payouts.size} payouts from disk`);
+    console.log(`Loaded ${payouts.size} payouts from ${PAYOUTS_FILE}`);
   } catch (err) {
     console.error("Failed to load payouts:", err.message);
   }
@@ -209,6 +218,7 @@ function loadPayouts() {
 
 function savePayouts() {
   try {
+    ensureParentDir(PAYOUTS_FILE);
     const obj = Object.fromEntries(payouts.entries());
     fs.writeFileSync(PAYOUTS_FILE, JSON.stringify(obj, null, 2));
   } catch (err) {
@@ -813,9 +823,21 @@ app.get("/health", (req, res) => {
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
     gatewayUrl: getRequestBaseUrl(req),
     webhookUrl: DEFAULT_WEBHOOK_URL,
+    ordersFile: DATA_FILE,
+    payoutsFile: PAYOUTS_FILE,
     ordersCount: orders.size,
     payoutsCount: payouts.size
   });
+});
+
+app.get("/api/debug/outbound-ip", async (_req, res) => {
+  try {
+    const r = await fetch("https://api.ipify.org?format=json");
+    const data = await r.json();
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get("/api/debug/uwinpay-config", (req, res) => {
@@ -846,7 +868,7 @@ app.get("/api/debug/env-keys", (req, res) => {
     nodeVersion: process.version,
     totalEnvKeys: keys.length,
     uwinpayRelatedKeys: keys.filter((k) =>
-      /uwin|external|webhook|upi|merchant|gateway|payout|transfer|balance/i.test(k)
+      /uwin|external|webhook|upi|merchant|gateway|payout|transfer|balance|file/i.test(k)
     ),
     allKeys: keys
   });
