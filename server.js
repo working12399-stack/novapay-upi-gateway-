@@ -32,7 +32,8 @@ const UWINPAY_PUBLIC_KEY_RAW = (
   process.env.UWINPAY_PUBLIC_KEY || PRODUCTION_UWINPAY_PUBLIC_KEY
 ).trim();
 
-const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "NovoPay UPI").trim();
+const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "Payment").trim();
+const SUPPORT_EMAIL = (process.env.SUPPORT_EMAIL || "support@novopay.local").trim();
 const DEFAULT_GATEWAY_URL = (
   process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
 )
@@ -213,6 +214,9 @@ function parseUwinpayExtraAndUpi(referenceStr, extraStr, dataObj = {}) {
   const ref = String(referenceStr || "").trim();
   const paytmUrl = String(extraObj.paytm || extraObj.paytm_url || "").trim();
   const phonepeUrl = String(extraObj.phonepe || extraObj.phonepe_url || "").trim();
+  const gpayUrl = String(
+    extraObj.gpay || extraObj.gpay_url || extraObj.googlepay || dataObj.gpay_url || ""
+  ).trim();
   const upiIntent = ref.startsWith("upi://")
     ? ref
     : String(extraObj.upi_intent || extraObj.upi_url || dataObj.upi_intent || "").trim();
@@ -236,6 +240,7 @@ function parseUwinpayExtraAndUpi(referenceStr, extraStr, dataObj = {}) {
     upi_vpa: parsedVpa,
     paytm_url: paytmUrl,
     phonepe_url: phonepeUrl,
+    gpay_url: gpayUrl,
     extra_parsed: extraObj
   };
 }
@@ -387,6 +392,7 @@ async function createUwinpayOrder({
     upi_vpa: parsed.upi_vpa,
     paytm_url: parsed.paytm_url,
     phonepe_url: parsed.phonepe_url,
+    gpay_url: parsed.gpay_url,
     extra_parsed: parsed.extra_parsed,
     debug: debugInfo
   };
@@ -540,6 +546,7 @@ async function createOrderRecord({
     external_upi_intent: ext?.upi_intent || "",
     paytm_url: ext?.paytm_url || "",
     phonepe_url: ext?.phonepe_url || "",
+    gpay_url: ext?.gpay_url || "",
     merchant_id: String(merchant_id || "MERCH_DEFAULT").trim(),
     merchant_order_id: merchantOrderId,
     amount: amountStr,
@@ -765,10 +772,12 @@ app.get("/pay", (req, res) => {
     payment_url_override: order.external_payment_url || "",
     paytm_url: order.paytm_url || "",
     phonepe_url: order.phonepe_url || "",
+    gpay_url: order.gpay_url || "",
     qr_url: order.qr_url || "",
     payment_type: order.payment_type || "DYNAMIC_QR",
     payment_slot: order.payment_slot || "SLOT_1",
     merchant_name: MERCHANT_DISPLAY_NAME,
+    support_email: SUPPORT_EMAIL,
     note: order.note || order.order_id,
     status: order.status || "PENDING",
     utr: order.utr || "",
@@ -781,160 +790,382 @@ app.get("/pay", (req, res) => {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Checkout — ${MERCHANT_DISPLAY_NAME}</title>
+  <title>${checkoutInit.merchant_name}</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #070b14;
-      color: #f8fafc;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .card {
-      width: 100%;
-      max-width: 420px;
-      background: #111827;
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      border-radius: 16px;
-      padding: 20px;
-    }
-    .row { display: flex; justify-content: space-between; margin: 8px 0; font-size: 14px; }
-    .muted { color: #94a3b8; }
-    .box {
-      margin-top: 14px;
-      padding: 12px;
-      border-radius: 10px;
-      background: #0b1120;
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      font-size: 13px;
-      word-break: break-all;
-    }
-    .qr-wrap {
+      background: #f1f5f9;
+      color: #1e293b;
       display: flex;
       flex-direction: column;
       align-items: center;
+    }
+    .page-shell {
+      width: 100%;
+      max-width: 460px;
+      min-height: 100vh;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+    .top-bar {
+      background: #4f6ef7;
+      color: #ffffff;
+      text-align: center;
+      padding: 15px 16px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    .content {
+      padding: 16px 14px 20px;
+      flex: 1;
+    }
+    .amount-card {
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 18px 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+      border: 1px solid #e2e8f0;
+    }
+    .amount-label {
+      font-size: 14px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+    .amount-value {
+      font-size: 26px;
+      font-weight: 700;
+      color: #2563eb;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+      text-transform: uppercase;
+    }
+    .status-pill.paid {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .methods-card {
+      margin-top: 16px;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+      border: 1px solid #e2e8f0;
+    }
+    .section-title {
+      font-size: 14px;
+      color: #64748b;
+      margin-bottom: 14px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .method-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 13px 12px;
+      text-decoration: none;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .method-btn:hover {
+      border-color: #4f6ef7;
+      box-shadow: 0 4px 12px rgba(79, 110, 247, 0.1);
+    }
+    .method-btn:active {
+      transform: scale(0.99);
+    }
+    .method-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .chevron {
+      color: #334155;
+      font-size: 18px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .paytm-word {
+      color: #002970;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      font-size: 18px;
+    }
+    .paytm-word span {
+      color: #00baf2;
+    }
+    .phonepe-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #5f259f;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .gpay-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 700;
+      font-size: 16px;
+      color: #1f2937;
+    }
+    .gpay-g {
+      font-weight: 800;
+      background: linear-gradient(135deg, #4285f4, #ea4335, #fbbc05, #34a853);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-size: 18px;
+    }
+    .upi-mark {
+      font-weight: 900;
+      font-style: italic;
+      font-size: 17px;
+      color: #334155;
+      letter-spacing: -0.5px;
+    }
+    .other-wrap {
+      margin-top: 12px;
+      display: flex;
+      justify-content: center;
+    }
+    .other-btn {
+      width: 56%;
+      min-width: 170px;
+    }
+    .dashed-rules {
+      margin-top: 22px;
+      border-top: 2px dashed #fda4af;
+      border-bottom: 2px dashed #7dd3fc;
+      padding: 14px 6px;
+      color: #f43f5e;
+      font-size: 13px;
+      font-style: italic;
+      line-height: 1.55;
+    }
+    .details-panel {
+      display: none;
       margin-top: 14px;
       padding: 12px;
-      border-radius: 12px;
-      background: #ffffff;
-      color: #0f172a;
-    }
-    .btn {
-      display: block;
-      width: 100%;
-      text-align: center;
-      margin-top: 10px;
-      padding: 12px 16px;
       border-radius: 10px;
-      background: #22c55e;
-      color: #052e16;
-      font-weight: 700;
-      text-decoration: none;
-      box-sizing: border-box;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 13px;
     }
-    .btn-app {
-      background: #1d4ed8;
-      color: #ffffff;
+    .qr-box {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
     }
-    .btn-secondary {
-      background: #1e293b;
-      color: #f8fafc;
+    .meta-line {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #475569;
+      word-break: break-all;
     }
     .paid-banner {
       display: none;
       margin-top: 14px;
       padding: 12px;
       border-radius: 10px;
-      background: rgba(34, 197, 94, 0.15);
-      border: 1px solid rgba(34, 197, 94, 0.4);
-      color: #86efac;
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      color: #166534;
       font-weight: 700;
       text-align: center;
+      font-size: 14px;
+    }
+    .footer-help {
+      background: #ffffff;
+      border-top: 1px solid #e2e8f0;
+      text-align: center;
+      padding: 14px 12px;
+      font-size: 13px;
+      color: #334155;
     }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 </head>
 <body>
-  <div class="card">
-    <h2 style="margin-top:0">${checkoutInit.merchant_name}</h2>
-    <div class="row"><span class="muted">Order ID</span><span>${checkoutInit.order_id}</span></div>
-    <div class="row"><span class="muted">Amount</span><span>₹${checkoutInit.amount}</span></div>
-    <div class="row"><span class="muted">Status</span><span id="st">${checkoutInit.status}</span></div>
-    <div id="utrRow" class="row" style="display:none"><span class="muted">UTR</span><span id="utrVal"></span></div>
+  <div class="page-shell">
+    <div>
+      <div class="top-bar">${checkoutInit.merchant_name}</div>
 
-    <div id="qrBox" class="qr-wrap" style="display:none">
-      <div id="qrcode"></div>
-      <div style="margin-top:8px;font-size:12px">Scan with any UPI app to pay</div>
+      <div class="content">
+        <div class="amount-card">
+          <div class="amount-label">Amount Payable</div>
+          <div class="amount-value">
+            <span>₹ ${checkoutInit.amount}</span>
+            <span id="statusBadge" class="status-pill">${checkoutInit.status}</span>
+          </div>
+          <div class="meta-line">Order ID: <strong>${checkoutInit.order_id}</strong></div>
+          <div id="utrLine" class="meta-line" style="display:none">UTR: <strong id="utrText"></strong></div>
+        </div>
+
+        <div class="methods-card">
+          <div class="section-title">Choose a payment method to pay</div>
+
+          <div class="grid-2">
+            <a id="paytmBtn" class="method-btn" href="#">
+              <span class="method-left">
+                <span class="paytm-word">Pay<span>tm</span></span>
+              </span>
+              <span class="chevron">&gt;</span>
+            </a>
+
+            <a id="phonepeBtn" class="method-btn" href="#">
+              <span class="method-left">
+                <span class="phonepe-badge">पे</span>
+                <span>PhonePe</span>
+              </span>
+              <span class="chevron">&gt;</span>
+            </a>
+
+            <a id="gpayBtn" class="method-btn" href="#">
+              <span class="method-left">
+                <span class="gpay-pill"><span class="gpay-g">G</span><span>Pay</span></span>
+              </span>
+              <span class="chevron">&gt;</span>
+            </a>
+
+            <a id="upiBtn" class="method-btn" href="#">
+              <span class="method-left">
+                <span class="upi-mark">UPI</span>
+              </span>
+              <span class="chevron">&gt;</span>
+            </a>
+          </div>
+
+          <div class="other-wrap">
+            <button id="otherBtn" type="button" class="method-btn other-btn">
+              <span class="method-left">
+                <span>▦</span>
+                <span>Other</span>
+              </span>
+              <span class="chevron">&gt;</span>
+            </button>
+          </div>
+
+          <div id="detailsPanel" class="details-panel">
+            <div id="upiIdRow" class="meta-line" style="margin-top:0;display:none">
+              UPI ID: <strong id="upiIdVal"></strong>
+            </div>
+            <div id="refRow" class="meta-line" style="display:none">
+              Reference: <span id="refVal"></span>
+            </div>
+            <div id="qrBox" class="qr-box">
+              <div id="qrcode"></div>
+              <div style="margin-top:8px;font-size:12px;color:#475569">Scan with any UPI app to pay</div>
+            </div>
+          </div>
+
+          <div id="paidBanner" class="paid-banner">Payment Confirmed</div>
+
+          <div class="dashed-rules">
+            <div>1. Please make sure you have installed the app</div>
+            <div>2. Don't pay for the same link repeatedly</div>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div id="upiBox" class="box" style="display:none">
-      <div id="upiLabel" class="muted" style="margin-bottom:4px">UPI ID</div>
-      <div id="upiText"></div>
-    </div>
-
-    <a id="upiBtn" class="btn" href="#">Pay with UPI App</a>
-    <a id="paytmBtn" class="btn btn-app" href="#">Pay with Paytm</a>
-    <a id="phonepeBtn" class="btn btn-app" href="#">Pay with PhonePe</a>
-    <a id="webPayBtn" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">Open Checkout Link</a>
-
-    <div id="paidBanner" class="paid-banner">Payment Confirmed</div>
+    <div class="footer-help">7x24 help:${checkoutInit.support_email}</div>
   </div>
+
   <script>
     const init = ${JSON.stringify(checkoutInit)};
-    const qrPayload = init.upi_intent_override || init.payment_url_override || "";
-    const upiHref = init.upi_intent_override || init.payment_url_override || "#";
+    const upiHref = init.upi_intent_override || init.payment_url_override || "";
+    const fallbackHref = upiHref || "#";
 
-    const upiBox = document.getElementById("upiBox");
-    const upiLabel = document.getElementById("upiLabel");
-    const upiText = document.getElementById("upiText");
-
-    if (init.upi_id) {
-      upiLabel.textContent = "UPI ID";
-      upiText.textContent = init.upi_id;
-      upiBox.style.display = "block";
-    } else if (init.reference_text) {
-      upiLabel.textContent = "Payment Reference";
-      upiText.textContent = init.reference_text;
-      upiBox.style.display = "block";
+    function buildGpayHref(baseUpi) {
+      if (init.gpay_url) return init.gpay_url;
+      if (!baseUpi) return "#";
+      if (baseUpi.startsWith("upi://")) {
+        const withoutScheme = baseUpi.replace(/^upi:\/\//i, "");
+        return "intent://" + withoutScheme + "#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end";
+      }
+      return baseUpi;
     }
 
-    const upiBtn = document.getElementById("upiBtn");
     const paytmBtn = document.getElementById("paytmBtn");
     const phonepeBtn = document.getElementById("phonepeBtn");
-    const webPayBtn = document.getElementById("webPayBtn");
+    const gpayBtn = document.getElementById("gpayBtn");
+    const upiBtn = document.getElementById("upiBtn");
+    const otherBtn = document.getElementById("otherBtn");
 
-    upiBtn.href = upiHref;
-    if (upiHref === "#") upiBtn.style.display = "none";
+    paytmBtn.href = init.paytm_url || fallbackHref;
+    phonepeBtn.href = init.phonepe_url || fallbackHref;
+    gpayBtn.href = buildGpayHref(upiHref);
+    upiBtn.href = fallbackHref;
 
-    if (init.paytm_url) {
-      paytmBtn.href = init.paytm_url;
-    } else {
-      paytmBtn.style.display = "none";
+    const detailsPanel = document.getElementById("detailsPanel");
+    const upiIdRow = document.getElementById("upiIdRow");
+    const upiIdVal = document.getElementById("upiIdVal");
+    const refRow = document.getElementById("refRow");
+    const refVal = document.getElementById("refVal");
+
+    if (init.upi_id) {
+      upiIdVal.textContent = init.upi_id;
+      upiIdRow.style.display = "block";
+    }
+    if (init.reference_text && init.reference_text !== init.upi_id) {
+      refVal.textContent = init.reference_text;
+      refRow.style.display = "block";
     }
 
-    if (init.phonepe_url) {
-      phonepeBtn.href = init.phonepe_url;
-    } else {
-      phonepeBtn.style.display = "none";
-    }
-
-    if (init.payment_url_override && init.payment_url_override !== upiHref) {
-      webPayBtn.href = init.payment_url_override;
-    } else {
-      webPayBtn.style.display = "none";
-    }
+    otherBtn.addEventListener("click", () => {
+      const isOpen = detailsPanel.style.display === "block";
+      detailsPanel.style.display = isOpen ? "none" : "block";
+    });
 
     function applyStatus(st, utr) {
-      document.getElementById("st").textContent = st;
+      const upper = String(st || "PENDING").toUpperCase();
+      const badge = document.getElementById("statusBadge");
+      badge.textContent = upper;
+      badge.classList.toggle("paid", upper === "PAID");
+
       if (utr) {
-        document.getElementById("utrRow").style.display = "flex";
-        document.getElementById("utrVal").textContent = utr;
+        document.getElementById("utrLine").style.display = "block";
+        document.getElementById("utrText").textContent = utr;
       }
-      if (String(st).toUpperCase() === "PAID") {
+      if (upper === "PAID") {
         document.getElementById("paidBanner").style.display = "block";
       }
     }
@@ -942,12 +1173,13 @@ app.get("/pay", (req, res) => {
     applyStatus(init.status, init.utr);
 
     window.addEventListener("DOMContentLoaded", () => {
+      const qrPayload = init.upi_intent_override || init.payment_url_override || "";
       if (qrPayload && typeof QRCode !== "undefined") {
         document.getElementById("qrBox").style.display = "flex";
         new QRCode(document.getElementById("qrcode"), {
           text: qrPayload,
-          width: 176,
-          height: 176
+          width: 170,
+          height: 170
         });
       }
     });
