@@ -1100,6 +1100,9 @@ app.get("/pay", (req, res) => {
             <div id="refRow" class="meta-line" style="display:none">
               Reference: <span id="refVal"></span>
             </div>
+            <div id="emptyNotice" class="meta-line" style="display:none;color:#b91c1c">
+              No UPI ID or payment link was returned for this order. Check admin payment options or gateway logs.
+            </div>
             <div id="qrBox" class="qr-box">
               <img id="qrImg" alt="Payment QR" style="display:none" />
               <div id="qrcode"></div>
@@ -1140,17 +1143,6 @@ app.get("/pay", (req, res) => {
       buildFallbackUpiIntent() ||
       init.payment_url_override ||
       "";
-    const fallbackHref = upiHref || "#";
-
-    function buildGpayHref(baseUpi) {
-      if (init.gpay_url) return init.gpay_url;
-      if (!baseUpi) return "#";
-      if (baseUpi.startsWith("upi://")) {
-        const withoutScheme = baseUpi.replace(/^upi:\/\//i, "");
-        return "intent://" + withoutScheme + "#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end";
-      }
-      return baseUpi;
-    }
 
     const paytmBtn = document.getElementById("paytmBtn");
     const phonepeBtn = document.getElementById("phonepeBtn");
@@ -1158,16 +1150,12 @@ app.get("/pay", (req, res) => {
     const upiBtn = document.getElementById("upiBtn");
     const otherBtn = document.getElementById("otherBtn");
 
-    paytmBtn.href = init.paytm_url || fallbackHref;
-    phonepeBtn.href = init.phonepe_url || fallbackHref;
-    gpayBtn.href = buildGpayHref(upiHref);
-    upiBtn.href = fallbackHref;
-
     const detailsPanel = document.getElementById("detailsPanel");
     const upiIdRow = document.getElementById("upiIdRow");
     const upiIdVal = document.getElementById("upiIdVal");
     const refRow = document.getElementById("refRow");
     const refVal = document.getElementById("refVal");
+    const emptyNotice = document.getElementById("emptyNotice");
 
     if (init.upi_id) {
       upiIdVal.textContent = init.upi_id;
@@ -1178,8 +1166,31 @@ app.get("/pay", (req, res) => {
       refRow.style.display = "block";
     }
 
+    function bindAppButton(el, targetUrl) {
+      const resolved = String(targetUrl || "").trim();
+      el.href = resolved || "#detailsPanel";
+      el.addEventListener("click", (e) => {
+        if (!resolved) {
+          e.preventDefault();
+          emptyNotice.style.display = "block";
+          detailsPanel.style.display = "block";
+          return;
+        }
+        e.preventDefault();
+        window.location.href = resolved;
+      });
+    }
+
+    bindAppButton(paytmBtn, init.paytm_url || upiHref);
+    bindAppButton(phonepeBtn, init.phonepe_url || upiHref);
+    bindAppButton(gpayBtn, init.gpay_url || upiHref);
+    bindAppButton(upiBtn, upiHref || init.payment_url_override);
+
     otherBtn.addEventListener("click", () => {
       const isOpen = detailsPanel.style.display === "block";
+      if (!isOpen && !init.upi_id && !upiHref && !init.qr_url) {
+        emptyNotice.style.display = "block";
+      }
       detailsPanel.style.display = isOpen ? "none" : "block";
     });
 
