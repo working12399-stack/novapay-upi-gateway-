@@ -166,14 +166,16 @@ function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
   return "PENDING";
 }
 
-// Persistent-disk-friendly paths (e.g., ORDERS_FILE=/var/data/orders.json, PAYOUTS_FILE=/var/data/payouts.json)
+// Persistent disk friendly paths (e.g. ORDERS_FILE=/var/data/orders.json, PAYOUTS_FILE=/var/data/payouts.json)
 const DATA_FILE = path.resolve((process.env.ORDERS_FILE || "./orders.json").trim());
 const PAYOUTS_FILE = path.resolve((process.env.PAYOUTS_FILE || "./payouts.json").trim());
 const orders = new Map();
 const payouts = new Map();
 
 function ensureParentDir(filePath) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  } catch (_) {}
 }
 
 function loadOrders() {
@@ -821,10 +823,10 @@ app.get("/health", (req, res) => {
     uwinpayPayinPath: UWINPAY_PAYIN_PATH,
     uwinpayPayoutPath: UWINPAY_PAYOUT_PATH,
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
-    gatewayUrl: getRequestBaseUrl(req),
-    webhookUrl: DEFAULT_WEBHOOK_URL,
     ordersFile: DATA_FILE,
     payoutsFile: PAYOUTS_FILE,
+    gatewayUrl: getRequestBaseUrl(req),
+    webhookUrl: DEFAULT_WEBHOOK_URL,
     ordersCount: orders.size,
     payoutsCount: payouts.size
   });
@@ -850,6 +852,8 @@ app.get("/api/debug/uwinpay-config", (req, res) => {
     uwinpayBalanceEndpoint: resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH),
     uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
+    ordersFile: DATA_FILE,
+    payoutsFile: PAYOUTS_FILE,
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
     hasPrivateKeyEnv: Boolean(UWINPAY_PRIVATE_KEY),
