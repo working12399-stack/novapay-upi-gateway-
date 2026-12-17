@@ -64,10 +64,12 @@ const EXTERNAL_REDIRECT_DIRECT =
     ? false
     : String(process.env.EXTERNAL_REDIRECT_DIRECT).trim().toLowerCase() === "true";
 
+// Defaults to true so a closed/unavailable UwinPay channel falls back to admin-configured UPI
 const ALLOW_UWINPAY_FALLBACK =
-  String(process.env.ALLOW_UWINPAY_FALLBACK || "false")
-    .trim()
-    .toLowerCase() === "true";
+  process.env.ALLOW_UWINPAY_FALLBACK === undefined ||
+  String(process.env.ALLOW_UWINPAY_FALLBACK).trim() === ""
+    ? true
+    : String(process.env.ALLOW_UWINPAY_FALLBACK).trim().toLowerCase() === "true";
 
 function normalizePem(keyStr, type) {
   if (!keyStr || keyStr.startsWith("PASTE_")) return "";
@@ -257,10 +259,10 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
       const data = await resp.json();
       if (data?.ok && data.selected) {
         return {
-          slot_id: data.selected.slot_id || "SLOT_1",
-          type: data.selected.type || "DYNAMIC_QR",
-          upi_id: data.selected.upi_id || "",
-          qr_url: data.selected.qr_url || ""
+          slot_id: data.selected.slot_id || "FALLBACK",
+          type: data.selected.type || "STATIC_UPI",
+          upi_id: String(data.selected.upi_id || "").trim(),
+          qr_url: String(data.selected.qr_url || "").trim()
         };
       }
     }
@@ -269,8 +271,8 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
   }
 
   return {
-    slot_id: "DEFAULT",
-    type: "DYNAMIC_QR",
+    slot_id: "FALLBACK",
+    type: "STATIC_UPI",
     upi_id: "",
     qr_url: ""
   };
@@ -498,6 +500,7 @@ async function createOrderRecord({
 
   let ext = null;
   let uwinpayDebug = null;
+  let fallbackReason = "";
 
   if (shouldUseUwinpay) {
     try {
@@ -513,11 +516,12 @@ async function createOrderRecord({
       uwinpayDebug = ext?.debug || null;
     } catch (err) {
       uwinpayDebug = err?.debug || { errorMessage: err.message };
+      fallbackReason = err.message || "UwinPay unavailable";
       if (!ALLOW_UWINPAY_FALLBACK) {
         err.debug = uwinpayDebug;
         throw err;
       }
-      console.warn("UwinPay failed, falling back to local option:", err.message);
+      console.warn("UwinPay unavailable, falling back to admin UPI:", fallbackReason);
     }
   }
 
@@ -554,7 +558,8 @@ async function createOrderRecord({
     upi_vpa: vpa,
     qr_url: pickedOption.qr_url || "",
     payment_type: pickedOption.type || "DYNAMIC_QR",
-    payment_slot: pickedOption.slot_id || "SLOT_1",
+    payment_slot: pickedOption.slot_id || (ext ? "UWINPAY" : "FALLBACK"),
+    fallback_reason: fallbackReason,
     checkout_url: checkoutUrl,
     notify_url: webhookTarget,
     status: "PENDING",
@@ -994,6 +999,11 @@ app.get("/pay", (req, res) => {
       background: #ffffff;
       border: 1px solid #e2e8f0;
     }
+    .qr-box img {
+      max-width: 180px;
+      max-height: 180px;
+      border-radius: 8px;
+    }
     .meta-line {
       margin-top: 8px;
       font-size: 12px;
@@ -1091,6 +1101,7 @@ app.get("/pay", (req, res) => {
               Reference: <span id="refVal"></span>
             </div>
             <div id="qrBox" class="qr-box">
+              <img id="qrImg" alt="Payment QR" style="display:none" />
               <div id="qrcode"></div>
               <div style="margin-top:8px;font-size:12px;color:#475569">Scan with any UPI app to pay</div>
             </div>
@@ -1111,7 +1122,24 @@ app.get("/pay", (req, res) => {
 
   <script>
     const init = ${JSON.stringify(checkoutInit)};
-    const upiHref = init.upi_intent_override || init.payment_url_override || "";
+
+    function buildFallbackUpiIntent() {
+      if (!init.upi_id) return "";
+      const params = new URLSearchParams({
+        pa: init.upi_id,
+        pn: init.merchant_name || "Merchant",
+        am: String(init.amount || ""),
+        cu: "INR",
+        tn: init.note || init.order_id || ""
+      });
+      return "upi://pay?" + params.toString();
+    }
+
+    const upiHref =
+      init.upi_intent_override ||
+      buildFallbackUpiIntent() ||
+      init.payment_url_override ||
+      "";
     const fallbackHref = upiHref || "#";
 
     function buildGpayHref(baseUpi) {
@@ -1173,9 +1201,16 @@ app.get("/pay", (req, res) => {
     applyStatus(init.status, init.utr);
 
     window.addEventListener("DOMContentLoaded", () => {
-      const qrPayload = init.upi_intent_override || init.payment_url_override || "";
-      if (qrPayload && typeof QRCode !== "undefined") {
-        document.getElementById("qrBox").style.display = "flex";
+      const qrBox = document.getElementById("qrBox");
+      const qrImg = document.getElementById("qrImg");
+      const qrPayload = init.upi_intent_override || upiHref || init.payment_url_override || "";
+
+      if (init.qr_url) {
+        qrImg.src = init.qr_url;
+        qrImg.style.display = "block";
+        qrBox.style.display = "flex";
+      } else if (qrPayload && typeof QRCode !== "undefined") {
+        qrBox.style.display = "flex";
         new QRCode(document.getElementById("qrcode"), {
           text: qrPayload,
           width: 170,
