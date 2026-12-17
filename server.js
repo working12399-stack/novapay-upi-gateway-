@@ -2,7 +2,9 @@ import crypto from "crypto";
 import express from "express";
 import fs from "fs";
 import path from "path";
+import pg from "pg";
 
+const { Pool } = pg;
 const app = express();
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
@@ -14,6 +16,15 @@ app.use((req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
+const DATABASE_URL = (process.env.DATABASE_URL || "").trim();
+const USE_PG = Boolean(DATABASE_URL);
+
+const pool = USE_PG
+  ? new Pool({
+      connectionString: DATABASE_URL,
+      ssl: { rejectUnauthorized: false }
+    })
+  : null;
 
 // Merchant 900851 keys (can also be overridden via UWINPAY_PRIVATE_KEY / UWINPAY_PUBLIC_KEY env vars)
 const PRODUCTION_UWINPAY_PRIVATE_KEY =
@@ -65,14 +76,12 @@ const UWINPAY_ACCOUNT_TYPE = (
   process.env.UWINPAY_ACCOUNT_TYPE || "UPI/IFSC"
 ).trim();
 
-// false = user stays on NovoPay's /pay page while UwinPay powers the order behind the scenes
 const EXTERNAL_REDIRECT_DIRECT =
   process.env.EXTERNAL_REDIRECT_DIRECT === undefined ||
   String(process.env.EXTERNAL_REDIRECT_DIRECT).trim() === ""
     ? false
     : String(process.env.EXTERNAL_REDIRECT_DIRECT).trim().toLowerCase() === "true";
 
-// Defaults to true so a closed/unavailable UwinPay channel falls back to admin-configured UPI
 const ALLOW_UWINPAY_FALLBACK =
   process.env.ALLOW_UWINPAY_FALLBACK === undefined ||
   String(process.env.ALLOW_UWINPAY_FALLBACK).trim() === ""
@@ -166,7 +175,6 @@ function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
   return "PENDING";
 }
 
-// Persistent disk friendly paths (e.g. ORDERS_FILE=/var/data/orders.json, PAYOUTS_FILE=/var/data/payouts.json)
 const DATA_FILE = path.resolve((process.env.ORDERS_FILE || "./orders.json").trim());
 const PAYOUTS_FILE = path.resolve((process.env.PAYOUTS_FILE || "./payouts.json").trim());
 const orders = new Map();
@@ -178,58 +186,120 @@ function ensureParentDir(filePath) {
   } catch (_) {}
 }
 
-function loadOrders() {
+function loadOrdersJson() {
   try {
     if (!fs.existsSync(DATA_FILE)) return;
     const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
     if (raw && typeof raw === "object") {
-      for (const [key, val] of Object.entries(raw)) {
-        orders.set(key, val);
-      }
+      for (const [key, val] of Object.entries(raw)) orders.set(key, val);
     }
-    console.log(`Loaded ${orders.size} orders from ${DATA_FILE}`);
   } catch (err) {
-    console.error("Failed to load orders:", err.message);
+    console.error("Failed to load orders JSON:", err.message);
   }
 }
 
-function saveOrders() {
+function saveOrdersJson() {
   try {
     ensureParentDir(DATA_FILE);
-    const obj = Object.fromEntries(orders.entries());
-    fs.writeFileSync(DATA_FILE, JSON.stringify(obj, null, 2));
+    fs.writeFileSync(DATA_FILE, JSON.stringify(Object.fromEntries(orders.entries()), null, 2));
   } catch (err) {
-    console.error("Failed to save orders:", err.message);
+    console.error("Failed to save orders JSON:", err.message);
   }
 }
 
-function loadPayouts() {
+function loadPayoutsJson() {
   try {
     if (!fs.existsSync(PAYOUTS_FILE)) return;
     const raw = JSON.parse(fs.readFileSync(PAYOUTS_FILE, "utf8"));
     if (raw && typeof raw === "object") {
-      for (const [key, val] of Object.entries(raw)) {
-        payouts.set(key, val);
-      }
+      for (const [key, val] of Object.entries(raw)) payouts.set(key, val);
     }
-    console.log(`Loaded ${payouts.size} payouts from ${PAYOUTS_FILE}`);
   } catch (err) {
-    console.error("Failed to load payouts:", err.message);
+    console.error("Failed to load payouts JSON:", err.message);
   }
 }
 
-function savePayouts() {
+function savePayoutsJson() {
   try {
     ensureParentDir(PAYOUTS_FILE);
-    const obj = Object.fromEntries(payouts.entries());
-    fs.writeFileSync(PAYOUTS_FILE, JSON.stringify(obj, null, 2));
+    fs.writeFileSync(PAYOUTS_FILE, JSON.stringify(Object.fromEntries(payouts.entries()), null, 2));
   } catch (err) {
-    console.error("Failed to save payouts:", err.message);
+    console.error("Failed to save payouts JSON:", err.message);
   }
 }
 
-loadOrders();
-loadPayouts();
+async function initStorage() {
+  if (!USE_PG) {
+    loadOrdersJson();
+    loadPayoutsJson();
+    console.log(`Gateway using JSON storage (${DATA_FILE}, ${PAYOUTS_FILE})`);
+    return;
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS gateway_orders (
+      order_id TEXT PRIMARY KEY,
+      payload JSONB NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS gateway_payouts (
+      payout_id TEXT PRIMARY KEY,
+      payload JSONB NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+
+  const [oRes, pRes] = await Promise.all([
+    pool.query("SELECT order_id, payload FROM gateway_orders"),
+    pool.query("SELECT payout_id, payload FROM gateway_payouts")
+  ]);
+
+  for (const row of oRes.rows) {
+    if (row.order_id && row.payload) orders.set(row.order_id, row.payload);
+  }
+  for (const row of pRes.rows) {
+    if (row.payout_id && row.payload) payouts.set(row.payout_id, row.payload);
+  }
+  console.log(`Gateway loaded ${orders.size} orders and ${payouts.size} payouts from PostgreSQL`);
+}
+
+async function persistOrder(order) {
+  if (!order?.order_id) return;
+  orders.set(order.order_id, order);
+  if (!USE_PG) {
+    saveOrdersJson();
+    return;
+  }
+  try {
+    await pool.query(
+      `INSERT INTO gateway_orders (order_id, payload, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (order_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+      [order.order_id, JSON.stringify(order)]
+    );
+  } catch (err) {
+    console.error("Failed to persist order to Postgres:", err.message);
+  }
+}
+
+async function persistPayout(payout) {
+  if (!payout?.payout_id) return;
+  payouts.set(payout.payout_id, payout);
+  if (!USE_PG) {
+    savePayoutsJson();
+    return;
+  }
+  try {
+    await pool.query(
+      `INSERT INTO gateway_payouts (payout_id, payload, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (payout_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+      [payout.payout_id, JSON.stringify(payout)]
+    );
+  } catch (err) {
+    console.error("Failed to persist payout to Postgres:", err.message);
+  }
+}
 
 function getRequestBaseUrl(req) {
   if (!req) return DEFAULT_GATEWAY_URL;
@@ -422,14 +492,7 @@ async function createUwinpayOrder({
     customer_ip: resolvedIp
   };
 
-  try {
-    reqPayload.sign = signUwinpayParams(reqPayload);
-  } catch (signErr) {
-    debugInfo.errorMessage = `RSA signing failed: ${signErr.message}`;
-    const err = new Error(debugInfo.errorMessage);
-    err.debug = debugInfo;
-    throw err;
-  }
+  reqPayload.sign = signUwinpayParams(reqPayload);
 
   const resp = await fetch(requestUrl, {
     method: "POST",
@@ -623,10 +686,7 @@ async function queryUwinpayBalance() {
 
 async function dispatchWebhook(order) {
   const targetUrl = order.notify_url || DEFAULT_WEBHOOK_URL;
-  if (!targetUrl) {
-    console.log("No notify_url set for order:", order.order_id);
-    return { sent: false, reason: "missing_notify_url" };
-  }
+  if (!targetUrl) return { sent: false, reason: "missing_notify_url" };
 
   const webhookPayload = {
     order_id: order.order_id,
@@ -635,14 +695,7 @@ async function dispatchWebhook(order) {
     status: order.status,
     utr: order.utr || ""
   };
-
-  if (WEBHOOK_SECRET) {
-    webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
-  } else {
-    console.warn("WARNING: WEBHOOK_SECRET is empty on novapay-upi-gateway");
-  }
-
-  console.log("Sending webhook to:", targetUrl, JSON.stringify(webhookPayload));
+  if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
 
   try {
     const resp = await fetch(targetUrl, {
@@ -651,19 +704,15 @@ async function dispatchWebhook(order) {
       body: JSON.stringify(webhookPayload)
     });
     const text = await resp.text();
-    console.log("Webhook response:", resp.status, text);
     return { sent: true, status: resp.status, body: text };
   } catch (err) {
-    console.error("Webhook request failed:", err.message);
     return { sent: false, error: err.message };
   }
 }
 
 async function dispatchPayoutWebhook(payout) {
   const targetUrl = payout.notify_url || DEFAULT_PAYOUT_WEBHOOK_URL;
-  if (!targetUrl) {
-    return { sent: false, reason: "missing_notify_url" };
-  }
+  if (!targetUrl) return { sent: false, reason: "missing_notify_url" };
 
   const webhookPayload = {
     event: "payout.status",
@@ -681,10 +730,7 @@ async function dispatchPayoutWebhook(payout) {
     error_message: payout.error_message || "",
     utr: payout.utr || ""
   };
-
-  if (WEBHOOK_SECRET) {
-    webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
-  }
+  if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
 
   try {
     const resp = await fetch(targetUrl, {
@@ -695,7 +741,6 @@ async function dispatchPayoutWebhook(payout) {
     const text = await resp.text();
     return { sent: true, status: resp.status, body: text };
   } catch (err) {
-    console.error("Payout webhook failed:", err.message);
     return { sent: false, error: err.message };
   }
 }
@@ -715,9 +760,7 @@ async function createOrderRecord({
   baseUrl
 }) {
   const numericAmount = Number(amount);
-  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-    return null;
-  }
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) return null;
 
   const orderId = `NP${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
   const merchantOrderId =
@@ -760,17 +803,11 @@ async function createOrderRecord({
         err.debug = uwinpayDebug;
         throw err;
       }
-      console.warn("UwinPay unavailable, falling back to admin UPI:", fallbackReason);
     }
   }
 
   const pickedOption = ext
-    ? {
-        slot_id: "UWINPAY",
-        type: "DYNAMIC_QR",
-        upi_id: ext.upi_vpa || "",
-        qr_url: ""
-      }
+    ? { slot_id: "UWINPAY", type: "DYNAMIC_QR", upi_id: ext.upi_vpa || "", qr_url: "" }
     : await resolvePaymentOption(merchant_id, slot_id);
 
   const vpa =
@@ -807,14 +844,14 @@ async function createOrderRecord({
     uwinpay_debug: uwinpayDebug
   };
 
-  orders.set(orderId, order);
-  saveOrders();
+  await persistOrder(order);
   return order;
 }
 
 app.get("/health", (req, res) => {
   res.json({
     ok: true,
+    storageEngine: USE_PG ? "postgresql" : "json_file",
     hasSecret: Boolean(WEBHOOK_SECRET),
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
@@ -842,8 +879,9 @@ app.get("/api/debug/outbound-ip", async (_req, res) => {
   }
 });
 
-app.get("/api/debug/uwinpay-config", (req, res) => {
+app.get("/api/debug/uwinpay-config", (_req, res) => {
   res.json({
+    storageEngine: USE_PG ? "postgresql" : "json_file",
     uwinpayBaseUrl: UWINPAY_BASE_URL,
     uwinpayPayinPath: UWINPAY_PAYIN_PATH,
     uwinpayQueryPath: UWINPAY_QUERY_PATH,
@@ -857,36 +895,16 @@ app.get("/api/debug/uwinpay-config", (req, res) => {
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
     hasPrivateKeyEnv: Boolean(UWINPAY_PRIVATE_KEY),
-    privateKeyRawLength: UWINPAY_PRIVATE_KEY_RAW.length,
-    privateKeyNormalizedLength: UWINPAY_PRIVATE_KEY.length,
-    privateKeyStartsWithBegin: UWINPAY_PRIVATE_KEY.startsWith("-----BEGIN "),
-    hasPublicKeyEnv: Boolean(UWINPAY_PUBLIC_KEY),
-    publicKeyRawLength: UWINPAY_PUBLIC_KEY_RAW.length,
-    publicKeyNormalizedLength: UWINPAY_PUBLIC_KEY.length
+    hasPublicKeyEnv: Boolean(UWINPAY_PUBLIC_KEY)
   });
 });
 
-app.get("/api/debug/env-keys", (req, res) => {
-  const keys = Object.keys(process.env).sort();
-  res.json({
-    nodeVersion: process.version,
-    totalEnvKeys: keys.length,
-    uwinpayRelatedKeys: keys.filter((k) =>
-      /uwin|external|webhook|upi|merchant|gateway|payout|transfer|balance|file/i.test(k)
-    ),
-    allKeys: keys
-  });
-});
-
-app.get("/api/payout/balance", async (req, res) => {
+app.get("/api/payout/balance", async (_req, res) => {
   try {
     const data = await queryUwinpayBalance();
     return res.json({ code: 200, data });
   } catch (err) {
-    return res.status(502).json({
-      code: 502,
-      message: err.message || "Failed to fetch balance"
-    });
+    return res.status(502).json({ code: 502, message: err.message || "Failed to fetch balance" });
   }
 });
 
@@ -898,7 +916,6 @@ app.post("/api/payout/create", async (req, res) => {
       account_code: body.account_code || body.ifsc || body.ifsc_code,
       amount: body.amount
     });
-
     if (!check.ok) {
       return res.status(400).json({ code: 400, message: check.error });
     }
@@ -911,10 +928,7 @@ app.post("/api/payout/create", async (req, res) => {
         : payoutId;
 
     const forwardedIp = normalizeIpv4(
-      body.customer_ip ||
-        req.headers["x-forwarded-for"] ||
-        req.socket?.remoteAddress ||
-        ""
+      body.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
     );
 
     const payout = {
@@ -931,10 +945,7 @@ app.post("/api/payout/create", async (req, res) => {
       beneficiary_name: String(body.name || body.beneficiary_name || "Beneficiary").trim(),
       mobile: String(body.mobile || "9999999999").trim(),
       email: String(body.email || "payout@novopay.local").trim(),
-      remarks: String(body.description || body.remarks || body.note || `Payout ${payoutId}`).slice(
-        0,
-        80
-      ),
+      remarks: String(body.description || body.remarks || body.note || `Payout ${payoutId}`).slice(0, 80),
       customer_ip: forwardedIp,
       notify_url:
         typeof body.notify_url === "string" && body.notify_url.trim()
@@ -955,12 +966,9 @@ app.post("/api/payout/create", async (req, res) => {
     payout.provider_response = providerResult.provider_response;
     payout.updated_at = new Date().toISOString();
 
-    payouts.set(payoutId, payout);
-    savePayouts();
-
+    await persistPayout(payout);
     return res.json({ code: 200, data: payout });
   } catch (err) {
-    console.error("Create payout error:", err);
     return res.status(502).json({
       code: 502,
       message: err.message || "Payout creation failed",
@@ -989,11 +997,9 @@ app.get("/api/payout/:payoutId", async (req, res) => {
         if (qData.fee) payout.fee = String(qData.fee).trim();
         if (qData.is_reverse !== undefined) payout.is_reverse = Number(qData.is_reverse);
         payout.status = mapUwinpayPayoutStatus(qData.status, qData.is_reverse);
-        if (qData.identifier || qData.utr) {
-          payout.utr = String(qData.identifier || qData.utr).trim();
-        }
+        if (qData.identifier || qData.utr) payout.utr = String(qData.identifier || qData.utr).trim();
         payout.updated_at = new Date().toISOString();
-        savePayouts();
+        await persistPayout(payout);
       }
     } catch (_) {}
   }
@@ -1018,9 +1024,7 @@ app.post("/api/payout/webhook", async (req, res) => {
           (body.order_no && p.external_order_no === String(body.order_no))
       );
 
-    if (!payout) {
-      return res.status(404).send("payout_not_found");
-    }
+    if (!payout) return res.status(404).send("payout_not_found");
 
     if (body.order_no) payout.external_order_no = String(body.order_no).trim();
     if (body.fee !== undefined) payout.fee = String(body.fee).trim();
@@ -1032,7 +1036,7 @@ app.post("/api/payout/webhook", async (req, res) => {
     const utr = String(body.identifier || body.utr || "").trim();
     if (utr) payout.utr = utr;
     payout.updated_at = new Date().toISOString();
-    savePayouts();
+    await persistPayout(payout);
 
     await dispatchPayoutWebhook(payout);
     return res.status(200).send("ok");
@@ -1040,25 +1044,6 @@ app.post("/api/payout/webhook", async (req, res) => {
     console.error("Payout callback error:", err);
     return res.status(500).send("error");
   }
-});
-
-app.post("/api/debug/payout-status/:payoutId", async (req, res) => {
-  if (process.env.ENABLE_TEST_SETTLE !== "true") {
-    return res.status(403).json({ ok: false, error: "Test settlement disabled" });
-  }
-  const payout = payouts.get(req.params.payoutId);
-  if (!payout) {
-    return res.status(404).json({ ok: false, error: "Payout not found" });
-  }
-  const nextSt = String(req.body?.status || "SUCCESS").toUpperCase();
-  payout.status = ["SUCCESS", "FAILED", "PROCESSING", "PENDING", "REVERSED"].includes(nextSt)
-    ? nextSt
-    : "SUCCESS";
-  payout.utr = String(req.body?.utr || `UTR${Date.now()}`).trim();
-  payout.updated_at = new Date().toISOString();
-  savePayouts();
-  const webhookResult = await dispatchPayoutWebhook(payout);
-  return res.json({ ok: true, data: payout, webhookResult });
 });
 
 app.post("/api/external/payin-webhook", async (req, res) => {
@@ -1076,9 +1061,7 @@ app.post("/api/external/payin-webhook", async (req, res) => {
         (o) => body.order_no && o.external_order_no === String(body.order_no)
       );
 
-    if (!order) {
-      return res.status(404).send("order_not_found");
-    }
+    if (!order) return res.status(404).send("order_not_found");
 
     const stNum = Number(body.status);
     const stStr = String(body.status || "").toUpperCase();
@@ -1090,7 +1073,7 @@ app.post("/api/external/payin-webhook", async (req, res) => {
       order.status = "FAILED";
     }
     if (utr) order.utr = utr;
-    saveOrders();
+    await persistOrder(order);
 
     await dispatchWebhook(order);
     return res.status(200).send("ok");
@@ -1103,10 +1086,7 @@ app.post("/api/external/payin-webhook", async (req, res) => {
 app.post("/api/h2h/create-order", async (req, res) => {
   try {
     const forwardedIp = String(
-      req.body?.customer_ip ||
-        req.headers["x-forwarded-for"] ||
-        req.socket?.remoteAddress ||
-        ""
+      req.body?.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
     )
       .split(",")[0]
       .trim();
@@ -1116,12 +1096,9 @@ app.post("/api/h2h/create-order", async (req, res) => {
       customer_ip: forwardedIp,
       baseUrl: getRequestBaseUrl(req)
     });
-    if (!order) {
-      return res.status(400).json({ code: 400, message: "Invalid amount" });
-    }
+    if (!order) return res.status(400).json({ code: 400, message: "Invalid amount" });
     return res.json({ code: 200, data: order });
   } catch (err) {
-    console.error("Create order error:", err);
     return res.status(502).json({
       code: 502,
       message: err.message || "Order creation failed",
@@ -1134,10 +1111,7 @@ app.get("/test-create", async (req, res) => {
   try {
     const amount = req.query.amount || "100";
     const forwardedIp = String(
-      req.query.customer_ip ||
-        req.headers["x-forwarded-for"] ||
-        req.socket?.remoteAddress ||
-        ""
+      req.query.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
     )
       .split(",")[0]
       .trim();
@@ -1152,9 +1126,7 @@ app.get("/test-create", async (req, res) => {
       customer_ip: forwardedIp,
       baseUrl: getRequestBaseUrl(req)
     });
-    if (!order) {
-      return res.status(400).send("Invalid amount");
-    }
+    if (!order) return res.status(400).send("Invalid amount");
     return res.redirect(order.checkout_url);
   } catch (err) {
     return res.status(502).json({
@@ -1167,9 +1139,7 @@ app.get("/test-create", async (req, res) => {
 
 app.get("/api/h2h/order/:orderId", async (req, res) => {
   const order = orders.get(req.params.orderId);
-  if (!order) {
-    return res.status(404).json({ code: 404, message: "Order not found" });
-  }
+  if (!order) return res.status(404).json({ code: 404, message: "Order not found" });
 
   if (order.status === "PENDING" && order.payment_slot === "UWINPAY") {
     try {
@@ -1177,7 +1147,7 @@ app.get("/api/h2h/order/:orderId", async (req, res) => {
       if (qData && (Number(qData.status) === 1 || Number(qData.status) === 2)) {
         order.status = "PAID";
         if (qData.identifier) order.utr = String(qData.identifier);
-        saveOrders();
+        await persistOrder(order);
         await dispatchWebhook(order);
       }
     } catch (_) {}
@@ -1186,510 +1156,25 @@ app.get("/api/h2h/order/:orderId", async (req, res) => {
   return res.json({ code: 200, data: order });
 });
 
-app.post("/api/orders/:orderId/utr", (req, res) => {
+app.post("/api/orders/:orderId/utr", async (req, res) => {
   const orderId = String(req.params.orderId || "").trim();
   const utr = String(req.body?.utr || "").trim();
   const order = orders.get(orderId);
-  if (!order) {
-    return res.status(404).json({ ok: false, error: "Order not found" });
-  }
-  if (!utr) {
-    return res.json({ ok: true, skipped: true, message: "UTR is optional" });
-  }
+  if (!order) return res.status(404).json({ ok: false, error: "Order not found" });
+  if (!utr) return res.json({ ok: true, skipped: true, message: "UTR is optional" });
   order.submitted_utr = utr;
   if (!order.utr) order.utr = utr;
-  saveOrders();
+  await persistOrder(order);
   return res.json({ ok: true, order_id: orderId, utr });
 });
 
-app.get("/pay", (req, res) => {
-  const orderId = String(req.query.order_id || "").trim();
-  const order = orders.get(orderId);
-  if (!order) {
-    return res.status(404).send("Order not found");
-  }
-
-  const checkoutInit = {
-    order_id: order.order_id,
-    amount: order.amount,
-    upi_id: order.upi_vpa || "",
-    reference_text: order.external_reference || "",
-    upi_intent_override: order.external_upi_intent || "",
-    payment_url_override: order.external_payment_url || "",
-    paytm_url: order.paytm_url || "",
-    phonepe_url: order.phonepe_url || "",
-    gpay_url: order.gpay_url || "",
-    qr_url: order.qr_url || "",
-    payment_type: order.payment_type || "DYNAMIC_QR",
-    payment_slot: order.payment_slot || "SLOT_1",
-    merchant_name: MERCHANT_DISPLAY_NAME,
-    support_email: SUPPORT_EMAIL,
-    note: order.note || order.order_id,
-    status: order.status || "PENDING",
-    utr: order.utr || "",
-    status_url: `/api/h2h/order/${encodeURIComponent(order.order_id)}`,
-    utr_submit_url: `/api/orders/${encodeURIComponent(order.order_id)}/utr`
-  };
-
-  res.type("html").send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${checkoutInit.merchant_name}</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f1f5f9;
-      color: #1e293b;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .page-shell {
-      width: 100%;
-      max-width: 460px;
-      min-height: 100vh;
-      background: #f8fafc;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
-    }
-    .top-bar {
-      background: #4f6ef7;
-      color: #ffffff;
-      text-align: center;
-      padding: 15px 16px;
-      font-size: 18px;
-      font-weight: 600;
-      letter-spacing: 0.2px;
-    }
-    .content {
-      padding: 16px 14px 20px;
-      flex: 1;
-    }
-    .amount-card {
-      background: #ffffff;
-      border-radius: 10px;
-      padding: 18px 16px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-      border: 1px solid #e2e8f0;
-    }
-    .amount-label {
-      font-size: 14px;
-      color: #64748b;
-      margin-bottom: 6px;
-    }
-    .amount-value {
-      font-size: 26px;
-      font-weight: 700;
-      color: #2563eb;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .status-pill {
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: #fef3c7;
-      color: #92400e;
-      text-transform: uppercase;
-    }
-    .status-pill.paid {
-      background: #dcfce7;
-      color: #166534;
-    }
-    .methods-card {
-      margin-top: 16px;
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 16px 14px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-      border: 1px solid #e2e8f0;
-    }
-    .section-title {
-      font-size: 14px;
-      color: #64748b;
-      margin-bottom: 14px;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-    .method-btn {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 13px 12px;
-      text-decoration: none;
-      color: #0f172a;
-      font-weight: 700;
-      font-size: 15px;
-      cursor: pointer;
-      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
-    }
-    .method-btn:hover {
-      border-color: #4f6ef7;
-      box-shadow: 0 4px 12px rgba(79, 110, 247, 0.1);
-    }
-    .method-btn:active {
-      transform: scale(0.99);
-    }
-    .method-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-    }
-    .chevron {
-      color: #334155;
-      font-size: 18px;
-      font-weight: 600;
-      flex-shrink: 0;
-    }
-    .paytm-word {
-      color: #002970;
-      font-weight: 800;
-      letter-spacing: -0.4px;
-      font-size: 18px;
-    }
-    .paytm-word span {
-      color: #00baf2;
-    }
-    .phonepe-badge {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: #5f259f;
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .gpay-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-weight: 700;
-      font-size: 16px;
-      color: #1f2937;
-    }
-    .gpay-g {
-      font-weight: 800;
-      background: linear-gradient(135deg, #4285f4, #ea4335, #fbbc05, #34a853);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      font-size: 18px;
-    }
-    .upi-mark {
-      font-weight: 900;
-      font-style: italic;
-      font-size: 17px;
-      color: #334155;
-      letter-spacing: -0.5px;
-    }
-    .other-wrap {
-      margin-top: 12px;
-      display: flex;
-      justify-content: center;
-    }
-    .other-btn {
-      width: 56%;
-      min-width: 170px;
-    }
-    .dashed-rules {
-      margin-top: 22px;
-      border-top: 2px dashed #fda4af;
-      border-bottom: 2px dashed #7dd3fc;
-      padding: 14px 6px;
-      color: #f43f5e;
-      font-size: 13px;
-      font-style: italic;
-      line-height: 1.55;
-    }
-    .details-panel {
-      display: none;
-      margin-top: 14px;
-      padding: 12px;
-      border-radius: 10px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      font-size: 13px;
-    }
-    .qr-box {
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      margin-top: 12px;
-      padding: 12px;
-      border-radius: 10px;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-    }
-    .qr-box img {
-      max-width: 180px;
-      max-height: 180px;
-      border-radius: 8px;
-    }
-    .meta-line {
-      margin-top: 8px;
-      font-size: 12px;
-      color: #475569;
-      word-break: break-all;
-    }
-    .paid-banner {
-      display: none;
-      margin-top: 14px;
-      padding: 12px;
-      border-radius: 10px;
-      background: #dcfce7;
-      border: 1px solid #86efac;
-      color: #166534;
-      font-weight: 700;
-      text-align: center;
-      font-size: 14px;
-    }
-    .footer-help {
-      background: #ffffff;
-      border-top: 1px solid #e2e8f0;
-      text-align: center;
-      padding: 14px 12px;
-      font-size: 13px;
-      color: #334155;
-    }
-  </style>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-</head>
-<body>
-  <div class="page-shell">
-    <div>
-      <div class="top-bar">${checkoutInit.merchant_name}</div>
-
-      <div class="content">
-        <div class="amount-card">
-          <div class="amount-label">Amount Payable</div>
-          <div class="amount-value">
-            <span>₹ ${checkoutInit.amount}</span>
-            <span id="statusBadge" class="status-pill">${checkoutInit.status}</span>
-          </div>
-          <div class="meta-line">Order ID: <strong>${checkoutInit.order_id}</strong></div>
-          <div id="utrLine" class="meta-line" style="display:none">UTR: <strong id="utrText"></strong></div>
-        </div>
-
-        <div class="methods-card">
-          <div class="section-title">Choose a payment method to pay</div>
-
-          <div class="grid-2">
-            <a id="paytmBtn" class="method-btn" href="#">
-              <span class="method-left">
-                <span class="paytm-word">Pay<span>tm</span></span>
-              </span>
-              <span class="chevron">&gt;</span>
-            </a>
-
-            <a id="phonepeBtn" class="method-btn" href="#">
-              <span class="method-left">
-                <span class="phonepe-badge">पे</span>
-                <span>PhonePe</span>
-              </span>
-              <span class="chevron">&gt;</span>
-            </a>
-
-            <a id="gpayBtn" class="method-btn" href="#">
-              <span class="method-left">
-                <span class="gpay-pill"><span class="gpay-g">G</span><span>Pay</span></span>
-              </span>
-              <span class="chevron">&gt;</span>
-            </a>
-
-            <a id="upiBtn" class="method-btn" href="#">
-              <span class="method-left">
-                <span class="upi-mark">UPI</span>
-              </span>
-              <span class="chevron">&gt;</span>
-            </a>
-          </div>
-
-          <div class="other-wrap">
-            <button id="otherBtn" type="button" class="method-btn other-btn">
-              <span class="method-left">
-                <span>▦</span>
-                <span>Other</span>
-              </span>
-              <span class="chevron">&gt;</span>
-            </button>
-          </div>
-
-          <div id="detailsPanel" class="details-panel">
-            <div id="upiIdRow" class="meta-line" style="margin-top:0;display:none">
-              UPI ID: <strong id="upiIdVal"></strong>
-            </div>
-            <div id="refRow" class="meta-line" style="display:none">
-              Reference: <span id="refVal"></span>
-            </div>
-            <div id="emptyNotice" class="meta-line" style="display:none;color:#b91c1c">
-              No UPI ID or payment link was returned for this order. Check admin payment options or gateway logs.
-            </div>
-            <div id="qrBox" class="qr-box">
-              <img id="qrImg" alt="Payment QR" style="display:none" />
-              <div id="qrcode"></div>
-              <div style="margin-top:8px;font-size:12px;color:#475569">Scan with any UPI app to pay</div>
-            </div>
-          </div>
-
-          <div id="paidBanner" class="paid-banner">Payment Confirmed</div>
-
-          <div class="dashed-rules">
-            <div>1. Please make sure you have installed the app</div>
-            <div>2. Don't pay for the same link repeatedly</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="footer-help">7x24 help:${checkoutInit.support_email}</div>
-  </div>
-
-  <script>
-    const init = ${JSON.stringify(checkoutInit)};
-
-    function buildFallbackUpiIntent() {
-      if (!init.upi_id) return "";
-      const params = new URLSearchParams({
-        pa: init.upi_id,
-        pn: init.merchant_name || "Merchant",
-        am: String(init.amount || ""),
-        cu: "INR",
-        tn: init.note || init.order_id || ""
-      });
-      return "upi://pay?" + params.toString();
-    }
-
-    const upiHref =
-      init.upi_intent_override ||
-      buildFallbackUpiIntent() ||
-      init.payment_url_override ||
-      "";
-
-    const paytmBtn = document.getElementById("paytmBtn");
-    const phonepeBtn = document.getElementById("phonepeBtn");
-    const gpayBtn = document.getElementById("gpayBtn");
-    const upiBtn = document.getElementById("upiBtn");
-    const otherBtn = document.getElementById("otherBtn");
-
-    const detailsPanel = document.getElementById("detailsPanel");
-    const upiIdRow = document.getElementById("upiIdRow");
-    const upiIdVal = document.getElementById("upiIdVal");
-    const refRow = document.getElementById("refRow");
-    const refVal = document.getElementById("refVal");
-    const emptyNotice = document.getElementById("emptyNotice");
-
-    if (init.upi_id) {
-      upiIdVal.textContent = init.upi_id;
-      upiIdRow.style.display = "block";
-    }
-    if (init.reference_text && init.reference_text !== init.upi_id) {
-      refVal.textContent = init.reference_text;
-      refRow.style.display = "block";
-    }
-
-    function bindAppButton(el, targetUrl) {
-      const resolved = String(targetUrl || "").trim();
-      if (resolved) {
-        el.href = resolved;
-        el.addEventListener("click", () => {
-          // Allow native link navigation so mobile browsers treat it as a user gesture
-        });
-      } else {
-        el.href = "#detailsPanel";
-        el.addEventListener("click", (e) => {
-          e.preventDefault();
-          emptyNotice.style.display = "block";
-          detailsPanel.style.display = "block";
-        });
-      }
-    }
-
-    bindAppButton(paytmBtn, init.paytm_url || upiHref);
-    bindAppButton(phonepeBtn, init.phonepe_url || upiHref);
-    bindAppButton(gpayBtn, init.gpay_url || upiHref);
-    bindAppButton(upiBtn, upiHref || init.payment_url_override);
-
-    otherBtn.addEventListener("click", () => {
-      const isOpen = detailsPanel.style.display === "block";
-      if (!isOpen && !init.upi_id && !upiHref && !init.qr_url) {
-        emptyNotice.style.display = "block";
-      }
-      detailsPanel.style.display = isOpen ? "none" : "block";
+initStorage()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Gateway listening on port ${PORT}`);
     });
-
-    function applyStatus(st, utr) {
-      const upper = String(st || "PENDING").toUpperCase();
-      const badge = document.getElementById("statusBadge");
-      badge.textContent = upper;
-      badge.classList.toggle("paid", upper === "PAID");
-
-      if (utr) {
-        document.getElementById("utrLine").style.display = "block";
-        document.getElementById("utrText").textContent = utr;
-      }
-      if (upper === "PAID") {
-        document.getElementById("paidBanner").style.display = "block";
-      }
-    }
-
-    applyStatus(init.status, init.utr);
-
-    window.addEventListener("DOMContentLoaded", () => {
-      const qrBox = document.getElementById("qrBox");
-      const qrImg = document.getElementById("qrImg");
-      const qrPayload = init.upi_intent_override || upiHref || init.payment_url_override || "";
-
-      if (init.qr_url) {
-        qrImg.src = init.qr_url;
-        qrImg.style.display = "block";
-        qrBox.style.display = "flex";
-      } else if (qrPayload && typeof QRCode !== "undefined") {
-        qrBox.style.display = "flex";
-        new QRCode(document.getElementById("qrcode"), {
-          text: qrPayload,
-          width: 170,
-          height: 170
-        });
-      }
-    });
-
-    const poller = setInterval(async () => {
-      try {
-        const r = await fetch(init.status_url, { cache: "no-store" });
-        const j = await r.json();
-        if (j?.data?.status) {
-          applyStatus(j.data.status, j.data.utr);
-          if (String(j.data.status).toUpperCase() === "PAID") {
-            clearInterval(poller);
-          }
-        }
-      } catch (_) {}
-    }, 3000);
-  </script>
-</body>
-</html>`);
-});
-
-app.listen(PORT, () => {
-  console.log(`Gateway listening on port ${PORT}`);
-});
+  })
+  .catch((err) => {
+    console.error("Gateway storage initialization failed:", err);
+    process.exit(1);
+  });
