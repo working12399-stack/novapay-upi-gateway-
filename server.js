@@ -1170,6 +1170,108 @@ app.post("/api/orders/:orderId/utr", async (req, res) => {
   return res.json({ ok: true, order_id: orderId, utr });
 });
 
+app.get("/pay", (req, res) => {
+  const orderId = String(req.query.order_id || "").trim();
+  const order = orderId ? orders.get(orderId) : null;
+
+  if (!order) {
+    return res.status(404).type("html").send(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Order Not Found</title></head>
+<body style="font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px;">
+  <h2>Order Not Found</h2>
+  <p style="color:#94a3b8;">No order found for ID: <code>${orderId || "(missing)"}</code></p>
+</body>
+</html>`);
+  }
+
+  const upiLink =
+    order.external_upi_intent ||
+    (order.upi_vpa
+      ? `upi://pay?pa=${encodeURIComponent(order.upi_vpa)}&pn=${encodeURIComponent(MERCHANT_DISPLAY_NAME)}&am=${encodeURIComponent(order.amount)}&cu=INR&tn=${encodeURIComponent(order.order_id)}`
+      : "");
+
+  const qrSrc =
+    order.qr_url ||
+    (upiLink
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiLink)}`
+      : "");
+
+  return res.type("html").send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout — ${order.order_id}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; padding: 24px; }
+    .card { width: 100%; max-width: 440px; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; }
+    h1 { margin: 0 0 6px; font-size: 20px; color: #fff; }
+    .amt { font-size: 28px; font-weight: 700; color: #4ade80; margin: 8px 0 16px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #334155; }
+    .mono { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+    .qr-box { text-align: center; background: #fff; padding: 12px; border-radius: 10px; margin: 16px 0; }
+    .qr-box img { width: 200px; height: 200px; display: block; margin: 0 auto; }
+    a.btn, button { display: block; width: 100%; text-align: center; text-decoration: none; padding: 10px 14px; border-radius: 8px; border: 0; font-weight: 600; font-size: 14px; cursor: pointer; margin-top: 10px; }
+    a.btn { background: #16a34a; color: #fff; }
+    a.btn.sec { background: #2563eb; }
+    button.ghost { background: #334155; color: #e2e8f0; }
+    input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; margin-top: 12px; }
+    .note { margin-top: 12px; font-size: 12px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${MERCHANT_DISPLAY_NAME}</h1>
+    <div style="font-size:13px;color:#94a3b8;">${order.note}</div>
+    <div class="amt">₹${Number(order.amount || 0).toFixed(2)}</div>
+
+    <div class="row"><span>Order ID</span><span class="mono">${order.order_id}</span></div>
+    <div class="row"><span>Status</span><strong id="stText">${order.status}</strong></div>
+    ${order.upi_vpa ? `<div class="row"><span>UPI ID</span><span class="mono">${order.upi_vpa}</span></div>` : ""}
+
+    ${qrSrc ? `<div class="qr-box"><img src="${qrSrc}" alt="Payment QR" /></div>` : ""}
+
+    ${upiLink ? `<a class="btn" href="${upiLink}">Pay via UPI App</a>` : ""}
+    ${order.external_payment_url ? `<a class="btn sec" href="${order.external_payment_url}" target="_blank" rel="noopener">Open Provider Payment Link</a>` : ""}
+
+    <input id="utrInput" type="text" placeholder="Optional: Enter 12-digit UTR after paying" value="${order.submitted_utr || ""}" />
+    <button class="ghost" id="utrBtn" type="button">Submit UTR</button>
+    <div id="utrMsg" class="note"></div>
+
+    ${order.fallback_reason ? `<div class="note">Note: ${order.fallback_reason}</div>` : ""}
+    <div class="note">Support: ${SUPPORT_EMAIL}</div>
+  </div>
+
+  <script>
+    const oid = ${JSON.stringify(order.order_id)};
+    document.getElementById("utrBtn")?.addEventListener("click", async () => {
+      const utr = document.getElementById("utrInput").value.trim();
+      const res = await fetch("/api/orders/" + encodeURIComponent(oid) + "/utr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ utr })
+      });
+      const data = await res.json();
+      document.getElementById("utrMsg").textContent = data.ok ? "UTR saved." : (data.error || "Could not save UTR");
+    });
+
+    setInterval(async () => {
+      try {
+        const r = await fetch("/api/h2h/order/" + encodeURIComponent(oid), { cache: "no-store" });
+        const d = await r.json();
+        if (d?.ok || d?.code === 200) {
+          const st = d.data?.status;
+          if (st) document.getElementById("stText").textContent = st;
+        }
+      } catch (_) {}
+    }, 4000);
+  </script>
+</body>
+</html>`);
+});
+
 initStorage()
   .then(() => {
     app.listen(PORT, () => {
