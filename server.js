@@ -42,6 +42,9 @@ const DEFAULT_GATEWAY_URL = (
 const DEFAULT_WEBHOOK_URL = (
   process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
 ).trim();
+const DEFAULT_PAYOUT_WEBHOOK_URL = (
+  process.env.PAYOUT_WEBHOOK_URL || DEFAULT_WEBHOOK_URL
+).trim();
 
 const UWINPAY_BASE_URL = (
   process.env.UWINPAY_BASE_URL || "https://in-v2.uwinpay.com"
@@ -50,6 +53,9 @@ const UWINPAY_BASE_URL = (
   .replace(/\/+$/, "");
 const UWINPAY_PAYIN_PATH = (process.env.UWINPAY_PAYIN_PATH || "/pay").trim();
 const UWINPAY_QUERY_PATH = (process.env.UWINPAY_QUERY_PATH || "/pay/query").trim();
+const UWINPAY_PAYOUT_URL = (process.env.UWINPAY_PAYOUT_URL || "").trim();
+const UWINPAY_PAYOUT_QUERY_URL = (process.env.UWINPAY_PAYOUT_QUERY_URL || "").trim();
+const PAYOUT_API_KEY = (process.env.PAYOUT_API_KEY || "").trim();
 const UWINPAY_MERCHANT_CODE = (
   process.env.UWINPAY_MERCHANT_CODE || "900851"
 ).trim();
@@ -104,8 +110,33 @@ function getWebhookOrigin() {
   }
 }
 
+function validateBankPayoutInput({ account_no, ifsc, amount }) {
+  const cleanAccount = String(account_no || "").replace(/\s+/g, "").trim();
+  const cleanIfsc = String(ifsc || "").replace(/\s+/g, "").toUpperCase().trim();
+  const numericAmount = Number(amount);
+
+  if (!/^\d{9,18}$/.test(cleanAccount)) {
+    return { ok: false, error: "Invalid account_no (must be 9 to 18 digits)" };
+  }
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+    return { ok: false, error: "Invalid IFSC code (expected 11-character format like HDFC0000123)" };
+  }
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return { ok: false, error: "Invalid amount (must be greater than 0)" };
+  }
+
+  return {
+    ok: true,
+    account_no: cleanAccount,
+    ifsc: cleanIfsc,
+    amount: numericAmount.toFixed(2)
+  };
+}
+
 const DATA_FILE = path.resolve("./orders.json");
+const PAYOUTS_FILE = path.resolve("./payouts.json");
 const orders = new Map();
+const payouts = new Map();
 
 function loadOrders() {
   try {
@@ -131,7 +162,32 @@ function saveOrders() {
   }
 }
 
+function loadPayouts() {
+  try {
+    if (!fs.existsSync(PAYOUTS_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(PAYOUTS_FILE, "utf8"));
+    if (raw && typeof raw === "object") {
+      for (const [key, val] of Object.entries(raw)) {
+        payouts.set(key, val);
+      }
+    }
+    console.log(`Loaded ${payouts.size} payouts from disk`);
+  } catch (err) {
+    console.error("Failed to load payouts:", err.message);
+  }
+}
+
+function savePayouts() {
+  try {
+    const obj = Object.fromEntries(payouts.entries());
+    fs.writeFileSync(PAYOUTS_FILE, JSON.stringify(obj, null, 2));
+  } catch (err) {
+    console.error("Failed to save payouts:", err.message);
+  }
+}
+
 loadOrders();
+loadPayouts();
 
 function getRequestBaseUrl(req) {
   if (!req) return DEFAULT_GATEWAY_URL;
@@ -461,6 +517,109 @@ async function dispatchWebhook(order) {
   }
 }
 
+async function dispatchPayoutWebhook(payout) {
+  const targetUrl = payout.notify_url || DEFAULT_PAYOUT_WEBHOOK_URL;
+  if (!targetUrl) {
+    return { sent: false, reason: "missing_notify_url" };
+  }
+
+  const webhookPayload = {
+    event: "payout.status",
+    payout_id: payout.payout_id,
+    merchant_order_id: payout.merchant_order_id,
+    account_no: payout.account_no,
+    ifsc: payout.ifsc,
+    amount: payout.amount,
+    status: payout.status,
+    utr: payout.utr || ""
+  };
+
+  if (WEBHOOK_SECRET) {
+    webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
+  }
+
+  try {
+    const resp = await fetch(targetUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(webhookPayload)
+    });
+    const text = await resp.text();
+    return { sent: true, status: resp.status, body: text };
+  } catch (err) {
+    console.error("Payout webhook failed:", err.message);
+    return { sent: false, error: err.message };
+  }
+}
+
+async function initiateExternalPayout(payout, baseUrl) {
+  if (!UWINPAY_PAYOUT_URL) {
+    return {
+      mode: "queued_local",
+      status: "PENDING",
+      external_payout_id: "",
+      utr: "",
+      provider_response: null
+    };
+  }
+
+  const reqPayload = {
+    merchant_code: UWINPAY_MERCHANT_CODE,
+    payout_id: payout.payout_id,
+    merchant_order_no: payout.merchant_order_id,
+    account_no: payout.account_no,
+    ifsc: payout.ifsc,
+    amount: payout.amount,
+    mode: payout.mode,
+    beneficiary_name: payout.beneficiary_name,
+    mobile: payout.mobile,
+    email: payout.email,
+    remarks: payout.remarks,
+    notify_url: `${baseUrl}/api/payout/webhook`
+  };
+
+  if (UWINPAY_PRIVATE_KEY) {
+    reqPayload.sign = signUwinpayParams(reqPayload);
+  }
+
+  const headers = { "Content-Type": "application/json" };
+  if (PAYOUT_API_KEY) {
+    headers["x-api-key"] = PAYOUT_API_KEY;
+    headers.Authorization = `Bearer ${PAYOUT_API_KEY}`;
+  }
+
+  const resp = await fetch(UWINPAY_PAYOUT_URL, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(reqPayload)
+  });
+
+  const rawText = await resp.text();
+  let parsed = {};
+  try {
+    parsed = rawText ? JSON.parse(rawText) : {};
+  } catch (_) {
+    parsed = { raw: rawText.slice(0, 500) };
+  }
+
+  const d = parsed?.data || parsed || {};
+  const stRaw = String(d?.status || parsed?.status || "").toUpperCase();
+  let nextStatus = "PROCESSING";
+  if (["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stRaw)) {
+    nextStatus = "SUCCESS";
+  } else if (["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stRaw)) {
+    nextStatus = "FAILED";
+  }
+
+  return {
+    mode: "external_provider",
+    status: nextStatus,
+    external_payout_id: String(d?.payout_id || d?.order_no || d?.txn_id || "").trim(),
+    utr: String(d?.utr || d?.rrn || d?.identifier || "").trim(),
+    provider_response: parsed
+  };
+}
+
 async function createOrderRecord({
   amount,
   merchant_order_id,
@@ -578,6 +737,7 @@ app.get("/health", (req, res) => {
     ok: true,
     hasSecret: Boolean(WEBHOOK_SECRET),
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
+    payoutProviderConfigured: Boolean(UWINPAY_PAYOUT_URL),
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
     uwinpayBaseUrl: UWINPAY_BASE_URL,
@@ -585,7 +745,8 @@ app.get("/health", (req, res) => {
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
     gatewayUrl: getRequestBaseUrl(req),
     webhookUrl: DEFAULT_WEBHOOK_URL,
-    ordersCount: orders.size
+    ordersCount: orders.size,
+    payoutsCount: payouts.size
   });
 });
 
@@ -594,6 +755,8 @@ app.get("/api/debug/uwinpay-config", (req, res) => {
     uwinpayBaseUrl: UWINPAY_BASE_URL,
     uwinpayPayinPath: UWINPAY_PAYIN_PATH,
     uwinpayQueryPath: UWINPAY_QUERY_PATH,
+    uwinpayPayoutUrl: UWINPAY_PAYOUT_URL || null,
+    uwinpayPayoutQueryUrl: UWINPAY_PAYOUT_QUERY_URL || null,
     uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
@@ -614,10 +777,187 @@ app.get("/api/debug/env-keys", (req, res) => {
     nodeVersion: process.version,
     totalEnvKeys: keys.length,
     uwinpayRelatedKeys: keys.filter((k) =>
-      /uwin|external|webhook|upi|merchant|gateway/i.test(k)
+      /uwin|external|webhook|upi|merchant|gateway|payout/i.test(k)
     ),
     allKeys: keys
   });
+});
+
+app.post("/api/payout/create", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const check = validateBankPayoutInput({
+      account_no: body.account_no || body.account_number,
+      ifsc: body.ifsc || body.ifsc_code,
+      amount: body.amount
+    });
+
+    if (!check.ok) {
+      return res.status(400).json({ code: 400, message: check.error });
+    }
+
+    const payoutId = `PO${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
+    const merchantOrderId =
+      typeof body.merchant_order_id === "string" && body.merchant_order_id.trim()
+        ? body.merchant_order_id.trim()
+        : payoutId;
+
+    const payout = {
+      payout_id: payoutId,
+      external_payout_id: "",
+      merchant_id: String(body.merchant_id || "MERCH_DEFAULT").trim(),
+      merchant_order_id: merchantOrderId,
+      account_no: check.account_no,
+      ifsc: check.ifsc,
+      amount: check.amount,
+      mode: String(body.mode || "IMPS").toUpperCase().trim(),
+      beneficiary_name: String(body.beneficiary_name || body.name || "Beneficiary").trim(),
+      mobile: String(body.mobile || "9999999999").trim(),
+      email: String(body.email || "payout@novopay.local").trim(),
+      remarks: String(body.remarks || body.note || `Payout ${payoutId}`).slice(0, 80),
+      notify_url:
+        typeof body.notify_url === "string" && body.notify_url.trim()
+          ? body.notify_url.trim()
+          : DEFAULT_PAYOUT_WEBHOOK_URL,
+      status: "PENDING",
+      utr: "",
+      provider_mode: "queued_local",
+      provider_response: null,
+      created_at: new Date().toISOString()
+    };
+
+    const providerResult = await initiateExternalPayout(payout, getRequestBaseUrl(req));
+    payout.provider_mode = providerResult.mode;
+    payout.status = providerResult.status;
+    payout.external_payout_id = providerResult.external_payout_id;
+    if (providerResult.utr) payout.utr = providerResult.utr;
+    payout.provider_response = providerResult.provider_response;
+    payout.updated_at = new Date().toISOString();
+
+    payouts.set(payoutId, payout);
+    savePayouts();
+
+    return res.json({ code: 200, data: payout });
+  } catch (err) {
+    console.error("Create payout error:", err);
+    return res.status(502).json({
+      code: 502,
+      message: err.message || "Payout creation failed"
+    });
+  }
+});
+
+app.get("/api/payout/:payoutId", async (req, res) => {
+  const payout = payouts.get(req.params.payoutId);
+  if (!payout) {
+    return res.status(404).json({ code: 404, message: "Payout not found" });
+  }
+
+  if (
+    UWINPAY_PAYOUT_QUERY_URL &&
+    ["PENDING", "PROCESSING"].includes(String(payout.status).toUpperCase())
+  ) {
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (PAYOUT_API_KEY) {
+        headers["x-api-key"] = PAYOUT_API_KEY;
+        headers.Authorization = `Bearer ${PAYOUT_API_KEY}`;
+      }
+      const qPayload = {
+        merchant_code: UWINPAY_MERCHANT_CODE,
+        payout_id: payout.payout_id,
+        merchant_order_no: payout.merchant_order_id,
+        ...(payout.external_payout_id ? { external_payout_id: payout.external_payout_id } : {})
+      };
+      if (UWINPAY_PRIVATE_KEY) {
+        qPayload.sign = signUwinpayParams(qPayload);
+      }
+
+      const resp = await fetch(UWINPAY_PAYOUT_QUERY_URL, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(qPayload)
+      });
+      const json = await resp.json().catch(() => ({}));
+      const d = json?.data || json || {};
+      const stRaw = String(d?.status || "").toUpperCase();
+      if (["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stRaw)) {
+        payout.status = "SUCCESS";
+      } else if (["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stRaw)) {
+        payout.status = "FAILED";
+      }
+      if (d?.utr || d?.rrn || d?.identifier) {
+        payout.utr = String(d.utr || d.rrn || d.identifier).trim();
+      }
+      payout.updated_at = new Date().toISOString();
+      savePayouts();
+    } catch (_) {}
+  }
+
+  return res.json({ code: 200, data: payout });
+});
+
+app.post("/api/payout/webhook", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const sigCheck = verifyUwinpaySignature(body);
+    if (!sigCheck.skipped && !sigCheck.verified) {
+      return res.status(401).send("invalid_sign");
+    }
+
+    const payoutId = String(
+      body.payout_id || body.merchant_order_no || body.order_id || ""
+    ).trim();
+    const payout =
+      payouts.get(payoutId) ||
+      Array.from(payouts.values()).find(
+        (p) =>
+          p.merchant_order_id === payoutId ||
+          (body.external_payout_id && p.external_payout_id === String(body.external_payout_id))
+      );
+
+    if (!payout) {
+      return res.status(404).send("payout_not_found");
+    }
+
+    const stNum = Number(body.status);
+    const stStr = String(body.status || "").toUpperCase();
+    const utr = String(body.utr || body.rrn || body.identifier || "").trim();
+
+    if (stNum === 1 || stNum === 2 || ["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stStr)) {
+      payout.status = "SUCCESS";
+    } else if (["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stStr)) {
+      payout.status = "FAILED";
+    }
+    if (utr) payout.utr = utr;
+    payout.updated_at = new Date().toISOString();
+    savePayouts();
+
+    await dispatchPayoutWebhook(payout);
+    return res.status(200).send("ok");
+  } catch (err) {
+    console.error("Payout callback error:", err);
+    return res.status(500).send("error");
+  }
+});
+
+app.post("/api/debug/payout-status/:payoutId", async (req, res) => {
+  if (process.env.ENABLE_TEST_SETTLE !== "true") {
+    return res.status(403).json({ ok: false, error: "Test settlement disabled" });
+  }
+  const payout = payouts.get(req.params.payoutId);
+  if (!payout) {
+    return res.status(404).json({ ok: false, error: "Payout not found" });
+  }
+  const nextSt = String(req.body?.status || "SUCCESS").toUpperCase();
+  payout.status = ["SUCCESS", "FAILED", "PROCESSING", "PENDING"].includes(nextSt)
+    ? nextSt
+    : "SUCCESS";
+  payout.utr = String(req.body?.utr || `UTR${Date.now()}`).trim();
+  payout.updated_at = new Date().toISOString();
+  savePayouts();
+  const webhookResult = await dispatchPayoutWebhook(payout);
+  return res.json({ ok: true, data: payout, webhookResult });
 });
 
 app.post("/api/external/payin-webhook", async (req, res) => {
