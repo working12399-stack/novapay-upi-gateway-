@@ -17,7 +17,7 @@ app.use((req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 const DEFAULT_DATABASE_URL =
-  "postgresql://neondb_owner:Npg_fO3YN1HxRzeW@ep-raspy-mode-bj3m6ojh-pooler.c-3.eu-west-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+  "postgresql://neondb_owner:npg_8gIDALWPGs5u@ep-icy-smoke-bdkx239c-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
 const DATABASE_URL = (process.env.DATABASE_URL || DEFAULT_DATABASE_URL).trim();
 const USE_PG = Boolean(DATABASE_URL);
 
@@ -100,25 +100,7 @@ function normalizePem(keyStr, type) {
     .trim();
   if (!cleaned) return "";
   const wrapped = cleaned.match(/.{1,64}/g)?.join("\n") || cleaned;
-  return `-----BEGIN ${type}-----\n${wrapped}\n-----END ${type}-----`;
-}
-
-const UWINPAY_PRIVATE_KEY = normalizePem(UWINPAY_PRIVATE_KEY_RAW, "PRIVATE KEY");
-const UWINPAY_PUBLIC_KEY = normalizePem(UWINPAY_PUBLIC_KEY_RAW, "PUBLIC KEY");
-
-function normalizeIpv4(rawIp) {
-  const cleaned = String(rawIp || "")
-    .split(",")[0]
-    .replace(/^::ffff:/i, "")
-    .trim();
-  return /^\d{1,3}(\.\d{1,3}){3}$/.test(cleaned) ? cleaned : "103.0.0.1";
-}
-
-function resolveUwinpayEndpoint(pathOrUrl) {
-  const raw = String(pathOrUrl || "").trim();
-  if (!raw) return "";
-  if (/^https?:\/\//i.test(raw)) return raw;
-  const normalized = raw.startsWith("/") ? raw : `/${raw}`;
+  return `-----BEGIN ${type}-----\n${wrapped}\n-----END ${type}-----`; }  const UWINPAY_PRIVATE_KEY = normalizePem(UWINPAY_PRIVATE_KEY_RAW, "PRIVATE KEY"); const UWINPAY_PUBLIC_KEY = normalizePem(UWINPAY_PUBLIC_KEY_RAW, "PUBLIC KEY");  function normalizeIpv4(rawIp) { const cleaned = String(rawIp \vert{}\vert{} "") .split(",")[0] .replace(/^::ffff:/i, "") .trim(); return /^\d{1,3}(\.\d{1,3}){3}$/.test(cleaned) ? cleaned : "103.0.0.1"; }  function resolveUwinpayEndpoint(pathOrUrl) { const raw = String(pathOrUrl \vert{}\vert{} "").trim(); if (!raw) return ""; if (/^https?:\/\//i.test(raw)) return raw; const normalized = raw.startsWith("/") ? raw : `/${raw}`;
   return `${UWINPAY_BASE_URL}${normalized}`;
 }
 
@@ -234,7 +216,7 @@ async function initStorage() {
   if (!USE_PG) {
     loadOrdersJson();
     loadPayoutsJson();
-    console.log(`Gateway using JSON storage (${DATA_FILE}, ${PAYOUTS_FILE})`);
+    console.log(`Gateway using JSON storage (${DATA_FILE},${PAYOUTS_FILE})`);
     return;
   }
 
@@ -262,7 +244,7 @@ async function initStorage() {
   for (const row of pRes.rows) {
     if (row.payout_id && row.payload) payouts.set(row.payout_id, row.payload);
   }
-  console.log(`Gateway loaded ${orders.size} orders and ${payouts.size} payouts from PostgreSQL`);
+  console.log(`Gateway loaded ${orders.size} orders and${payouts.size} payouts from PostgreSQL`);
 }
 
 async function persistOrder(order) {
@@ -310,187 +292,7 @@ function getRequestBaseUrl(req) {
     .trim();
   const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").trim();
   if (host) {
-    return `${proto}://${host}`.replace(/\/+$/, "");
-  }
-  return DEFAULT_GATEWAY_URL;
-}
-
-function signHmacPayload(payload, secret) {
-  if (!secret) return "";
-  const keys = Object.keys(payload)
-    .filter((key) => key !== "sign" && payload[key] !== undefined && payload[key] !== null)
-    .sort();
-  const baseString = keys
-    .map((key) => {
-      const val = payload[key];
-      return `${key}=${typeof val === "object" ? JSON.stringify(val) : val}`;
-    })
-    .join("&");
-  return crypto.createHmac("sha256", secret).update(baseString).digest("hex");
-}
-
-function buildUwinpaySigningString(params) {
-  const keys = Object.keys(params || {})
-    .filter((k) => {
-      if (k === "sign") return false;
-      const v = params[k];
-      return v !== undefined && v !== null && String(v).trim() !== "";
-    })
-    .sort();
-
-  return keys
-    .map((k) => {
-      const v = params[k];
-      const strVal = typeof v === "object" ? JSON.stringify(v) : String(v);
-      return `${k}=${strVal}`;
-    })
-    .join("&");
-}
-
-function signUwinpayParams(params) {
-  if (!UWINPAY_PRIVATE_KEY) return "";
-  const signingString = buildUwinpaySigningString(params);
-  const signer = crypto.createSign("RSA-SHA256");
-  signer.update(signingString, "utf8");
-  signer.end();
-  return signer.sign(UWINPAY_PRIVATE_KEY, "base64");
-}
-
-function verifyUwinpaySignature(payload) {
-  if (!UWINPAY_PUBLIC_KEY || !payload?.sign) {
-    return { verified: false, skipped: !UWINPAY_PUBLIC_KEY };
-  }
-  try {
-    const signingString = buildUwinpaySigningString(payload);
-    const verifier = crypto.createVerify("RSA-SHA256");
-    verifier.update(signingString, "utf8");
-    verifier.end();
-    const ok = verifier.verify(UWINPAY_PUBLIC_KEY, String(payload.sign).trim(), "base64");
-    return { verified: ok, skipped: false };
-  } catch (err) {
-    return { verified: false, skipped: false, error: err.message };
-  }
-}
-
-function parseUwinpayExtraAndUpi(referenceStr, extraStr, dataObj = {}) {
-  let extraObj = {};
-  if (typeof extraStr === "string" && extraStr.trim()) {
-    try {
-      const parsed = JSON.parse(extraStr);
-      if (parsed && typeof parsed === "object") extraObj = parsed;
-    } catch (_) {}
-  } else if (extraStr && typeof extraStr === "object") {
-    extraObj = extraStr;
-  }
-
-  const ref = String(referenceStr || "").trim();
-  const paytmUrl = String(extraObj.paytm || extraObj.paytm_url || "").trim();
-  const phonepeUrl = String(extraObj.phonepe || extraObj.phonepe_url || "").trim();
-  const gpayUrl = String(
-    extraObj.gpay || extraObj.gpay_url || extraObj.googlepay || dataObj.gpay_url || ""
-  ).trim();
-  const upiIntent = ref.startsWith("upi://")
-    ? ref
-    : String(extraObj.upi_intent || extraObj.upi_url || dataObj.upi_intent || "").trim();
-
-  let parsedVpa = String(
-    extraObj.upi_id || extraObj.upi || extraObj.vpa || dataObj.upi_id || dataObj.vpa || ""
-  ).trim();
-
-  if (!parsedVpa && upiIntent) {
-    try {
-      const u = new URL(upiIntent);
-      parsedVpa = String(u.searchParams.get("pa") || "").trim();
-    } catch (_) {
-      const m = upiIntent.match(/[?&]pa=([^&]+)/i);
-      if (m) parsedVpa = decodeURIComponent(m[1]).trim();
-    }
-  }
-
-  return {
-    upi_intent: upiIntent,
-    upi_vpa: parsedVpa,
-    paytm_url: paytmUrl,
-    phonepe_url: phonepeUrl,
-    gpay_url: gpayUrl,
-    extra_parsed: extraObj
-  };
-}
-
-async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
-  try {
-    const origin = getWebhookOrigin();
-    const qs = new URLSearchParams({
-      merchant_id: String(merchantId || "MERCH_DEFAULT"),
-      ...(slotId ? { slot_id: String(slotId) } : {})
-    });
-    const resp = await fetch(`${origin}/api/payment-options?${qs.toString()}`);
-    if (resp.ok) {
-      const data = await resp.json();
-      if (data?.ok && data.selected) {
-        return {
-          slot_id: data.selected.slot_id || "FALLBACK",
-          type: data.selected.type || "STATIC_UPI",
-          upi_id: String(data.selected.upi_id || "").trim(),
-          qr_url: String(data.selected.qr_url || "").trim()
-        };
-      }
-    }
-  } catch (err) {
-    console.warn("Could not fetch payment option from webhook service:", err.message);
-  }
-
-  return {
-    slot_id: "FALLBACK",
-    type: "STATIC_UPI",
-    upi_id: "",
-    qr_url: ""
-  };
-}
-
-async function createUwinpayOrder({
-  orderId,
-  amountStr,
-  note,
-  notifyUrl,
-  returnUrl,
-  payer = {},
-  customerIp = ""
-}) {
-  const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYIN_PATH);
-  const resolvedIp = normalizeIpv4(customerIp);
-
-  const debugInfo = {
-    requestUrl,
-    hasMerchantCode: Boolean(UWINPAY_MERCHANT_CODE),
-    merchantCode: UWINPAY_MERCHANT_CODE || "",
-    hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
-    accountType: UWINPAY_ACCOUNT_TYPE,
-    customerIp: resolvedIp,
-    httpStatus: null,
-    uwinpayResponse: null,
-    errorMessage: null
-  };
-
-  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
-    debugInfo.errorMessage = "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY";
-    const err = new Error(debugInfo.errorMessage);
-    err.debug = debugInfo;
-    throw err;
-  }
-
-  const reqPayload = {
-    merchant_code: UWINPAY_MERCHANT_CODE,
-    merchant_order_no: orderId,
-    account_type: UWINPAY_ACCOUNT_TYPE,
-    name: String(payer.name || "Player").trim(),
-    mobile: String(payer.mobile || "9999999999").trim(),
-    email: String(payer.email || "player@novopay.local").trim(),
-    amount: amountStr,
-    notify_url: notifyUrl,
-    page_url: returnUrl,
-    order_time: Math.floor(Date.now() / 1000),
-    description: String(note || `Order ${orderId}`).slice(0, 64),
+    return `${proto}://${host}`.replace(/\/+$/, ""); } return DEFAULT_GATEWAY_URL; }  function signHmacPayload(payload, secret) { if (!secret) return ""; const keys = Object.keys(payload) .filter((key) => key !== "sign" && payload[key] !== undefined && payload[key] !== null) .sort(); const baseString = keys .map((key) => { const val = payload[key]; return `${key}=${typeof val === "object" ? JSON.stringify(val) : val}`; }) .join("&"); return crypto.createHmac("sha256", secret).update(baseString).digest("hex"); }  function buildUwinpaySigningString(params) { const keys = Object.keys(params \vert{}\vert{} {}) .filter((k) => { if (k === "sign") return false; const v = params[k]; return v !== undefined && v !== null && String(v).trim() !== ""; }) .sort();  return keys .map((k) => { const v = params[k]; const strVal = typeof v === "object" ? JSON.stringify(v) : String(v); return `${k}=${strVal}`; }) .join("&"); }  function signUwinpayParams(params) { if (!UWINPAY_PRIVATE_KEY) return ""; const signingString = buildUwinpaySigningString(params); const signer = crypto.createSign("RSA-SHA256"); signer.update(signingString, "utf8"); signer.end(); return signer.sign(UWINPAY_PRIVATE_KEY, "base64"); }  function verifyUwinpaySignature(payload) { if (!UWINPAY_PUBLIC_KEY \vert{}\vert{} !payload?.sign) { return { verified: false, skipped: !UWINPAY_PUBLIC_KEY }; } try { const signingString = buildUwinpaySigningString(payload); const verifier = crypto.createVerify("RSA-SHA256"); verifier.update(signingString, "utf8"); verifier.end(); const ok = verifier.verify(UWINPAY_PUBLIC_KEY, String(payload.sign).trim(), "base64"); return { verified: ok, skipped: false }; } catch (err) { return { verified: false, skipped: false, error: err.message }; } }  function parseUwinpayExtraAndUpi(referenceStr, extraStr, dataObj = {}) { let extraObj = {}; if (typeof extraStr === "string" && extraStr.trim()) { try { const parsed = JSON.parse(extraStr); if (parsed && typeof parsed === "object") extraObj = parsed; } catch (_) {} } else if (extraStr && typeof extraStr === "object") { extraObj = extraStr; }  const ref = String(referenceStr \vert{}\vert{} "").trim(); const paytmUrl = String(extraObj.paytm \vert{}\vert{} extraObj.paytm_url \vert{}\vert{} "").trim(); const phonepeUrl = String(extraObj.phonepe \vert{}\vert{} extraObj.phonepe_url \vert{}\vert{} "").trim(); const gpayUrl = String( extraObj.gpay \vert{}\vert{} extraObj.gpay_url \vert{}\vert{} extraObj.googlepay \vert{}\vert{} dataObj.gpay_url \vert{}\vert{} "" ).trim(); const upiIntent = ref.startsWith("upi://") ? ref : String(extraObj.upi_intent \vert{}\vert{} extraObj.upi_url \vert{}\vert{} dataObj.upi_intent \vert{}\vert{} "").trim();  let parsedVpa = String( extraObj.upi_id \vert{}\vert{} extraObj.upi \vert{}\vert{} extraObj.vpa \vert{}\vert{} dataObj.upi_id \vert{}\vert{} dataObj.vpa \vert{}\vert{} "" ).trim();  if (!parsedVpa && upiIntent) { try { const u = new URL(upiIntent); parsedVpa = String(u.searchParams.get("pa") \vert{}\vert{} "").trim(); } catch (_) { const m = upiIntent.match(/[?&]pa=([^&]+)/i); if (m) parsedVpa = decodeURIComponent(m[1]).trim(); } }  return { upi_intent: upiIntent, upi_vpa: parsedVpa, paytm_url: paytmUrl, phonepe_url: phonepeUrl, gpay_url: gpayUrl, extra_parsed: extraObj }; }  async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") { try { const origin = getWebhookOrigin(); const qs = new URLSearchParams({ merchant_id: String(merchantId \vert{}\vert{} "MERCH_DEFAULT"), ...(slotId ? { slot_id: String(slotId) } : {}) }); const resp = await fetch(`${origin}/api/payment-options?${qs.toString()}`); if (resp.ok) { const data = await resp.json(); if (data?.ok && data.selected) { return { slot_id: data.selected.slot_id \vert{}\vert{} "FALLBACK", type: data.selected.type \vert{}\vert{} "STATIC_UPI", upi_id: String(data.selected.upi_id \vert{}\vert{} "").trim(), qr_url: String(data.selected.qr_url \vert{}\vert{} "").trim() }; } } } catch (err) { console.warn("Could not fetch payment option from webhook service:", err.message); }  return { slot_id: "FALLBACK", type: "STATIC_UPI", upi_id: "", qr_url: "" }; }  async function createUwinpayOrder({ orderId, amountStr, note, notifyUrl, returnUrl, payer = {}, customerIp = "" }) { const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYIN_PATH); const resolvedIp = normalizeIpv4(customerIp);  const debugInfo = { requestUrl, hasMerchantCode: Boolean(UWINPAY_MERCHANT_CODE), merchantCode: UWINPAY_MERCHANT_CODE \vert{}\vert{} "", hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY), accountType: UWINPAY_ACCOUNT_TYPE, customerIp: resolvedIp, httpStatus: null, uwinpayResponse: null, errorMessage: null };  if (!UWINPAY_MERCHANT_CODE \vert{}\vert{} !UWINPAY_PRIVATE_KEY) { debugInfo.errorMessage = "Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY"; const err = new Error(debugInfo.errorMessage); err.debug = debugInfo; throw err; }  const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE, merchant_order_no: orderId, account_type: UWINPAY_ACCOUNT_TYPE, name: String(payer.name \vert{}\vert{} "Player").trim(), mobile: String(payer.mobile \vert{}\vert{} "9999999999").trim(), email: String(payer.email \vert{}\vert{} "player@novopay.local").trim(), amount: amountStr, notify_url: notifyUrl, page_url: returnUrl, order_time: Math.floor(Date.now() / 1000), description: String(note \vert{}\vert{} `Order ${orderId}`).slice(0, 64),
     customer_ip: resolvedIp
   };
 
@@ -510,7 +312,7 @@ async function createUwinpayOrder({
     debugInfo.uwinpayResponse = data;
   } catch (_) {
     debugInfo.uwinpayResponse = rawText.slice(0, 500);
-    debugInfo.errorMessage = `Non-JSON UwinPay response (HTTP ${resp.status}): ${rawText.slice(0, 250)}`;
+    debugInfo.errorMessage = `Non-JSON UwinPay response (HTTP ${resp.status}):${rawText.slice(0, 250)}`;
     const err = new Error(debugInfo.errorMessage);
     err.debug = debugInfo;
     throw err;
@@ -521,83 +323,7 @@ async function createUwinpayOrder({
     debugInfo.errorMessage =
       data?.message ||
       data?.msg ||
-      `UwinPay rejected request (HTTP ${resp.status}, code ${data?.code})`;
-    const err = new Error(debugInfo.errorMessage);
-    err.debug = debugInfo;
-    throw err;
-  }
-
-  const d = data?.data || data || {};
-  const parsed = parseUwinpayExtraAndUpi(d?.reference, d?.extra, d);
-  const paymentUrl = String(
-    d?.pay_link ||
-      d?.payUrl ||
-      d?.pay_url ||
-      d?.checkout_url ||
-      d?.url ||
-      parsed.upi_intent ||
-      ""
-  ).trim();
-
-  if (!paymentUrl) {
-    debugInfo.errorMessage = "UwinPay returned success code without a payment URL field";
-    const err = new Error(debugInfo.errorMessage);
-    err.debug = debugInfo;
-    throw err;
-  }
-
-  return {
-    external_order_no: String(d?.order_no || d?.orderNo || orderId),
-    payment_url: paymentUrl,
-    reference: String(d?.reference || "").trim(),
-    upi_intent: parsed.upi_intent,
-    upi_vpa: parsed.upi_vpa,
-    paytm_url: parsed.paytm_url,
-    phonepe_url: parsed.phonepe_url,
-    gpay_url: parsed.gpay_url,
-    extra_parsed: parsed.extra_parsed,
-    debug: debugInfo
-  };
-}
-
-async function queryUwinpayOrder(order) {
-  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) return null;
-  const reqPayload = {
-    merchant_code: UWINPAY_MERCHANT_CODE,
-    merchant_order_no: order.order_id,
-    ...(order.external_order_no ? { order_no: order.external_order_no } : {})
-  };
-  reqPayload.sign = signUwinpayParams(reqPayload);
-
-  const requestUrl = resolveUwinpayEndpoint(UWINPAY_QUERY_PATH);
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
-  const data = await resp.json().catch(() => ({}));
-  const codeNum = data?.code !== undefined ? Number(data.code) : undefined;
-  if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !data?.data) return null;
-  return data.data;
-}
-
-async function initiateUwinpayPayout(payout, baseUrl) {
-  const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYOUT_PATH);
-  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
-    throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY for UwinPay payout");
-  }
-
-  const reqPayload = {
-    merchant_code: UWINPAY_MERCHANT_CODE,
-    merchant_order_no: payout.merchant_order_no,
-    account_type: "IFSC",
-    account_code: payout.account_code,
-    account_number: payout.account_number,
-    name: payout.beneficiary_name,
-    mobile: payout.mobile,
-    email: payout.email,
-    amount: payout.amount,
-    notify_url: `${baseUrl}/api/payout/webhook`,
+      `UwinPay rejected request (HTTP ${resp.status}, code ${data?.code})`; const err = new Error(debugInfo.errorMessage); err.debug = debugInfo; throw err; }  const d = data?.data \vert{}\vert{} data \vert{}\vert{} {}; const parsed = parseUwinpayExtraAndUpi(d?.reference, d?.extra, d); const paymentUrl = String( d?.pay_link \vert{}\vert{} d?.payUrl \vert{}\vert{} d?.pay_url \vert{}\vert{} d?.checkout_url \vert{}\vert{} d?.url \vert{}\vert{} parsed.upi_intent \vert{}\vert{} "" ).trim();  if (!paymentUrl) { debugInfo.errorMessage = "UwinPay returned success code without a payment URL field"; const err = new Error(debugInfo.errorMessage); err.debug = debugInfo; throw err; }  return { external_order_no: String(d?.order_no \vert{}\vert{} d?.orderNo \vert{}\vert{} orderId), payment_url: paymentUrl, reference: String(d?.reference \vert{}\vert{} "").trim(), upi_intent: parsed.upi_intent, upi_vpa: parsed.upi_vpa, paytm_url: parsed.paytm_url, phonepe_url: parsed.phonepe_url, gpay_url: parsed.gpay_url, extra_parsed: parsed.extra_parsed, debug: debugInfo }; }  async function queryUwinpayOrder(order) { if (!UWINPAY_MERCHANT_CODE \vert{}\vert{} !UWINPAY_PRIVATE_KEY) return null; const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE, merchant_order_no: order.order_id, ...(order.external_order_no ? { order_no: order.external_order_no } : {}) }; reqPayload.sign = signUwinpayParams(reqPayload);  const requestUrl = resolveUwinpayEndpoint(UWINPAY_QUERY_PATH); const resp = await fetch(requestUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) }); const data = await resp.json().catch(() => ({})); const codeNum = data?.code !== undefined ? Number(data.code) : undefined; if (!resp.ok \vert{}\vert{} (codeNum !== 200 && codeNum !== 0) \vert{}\vert{} !data?.data) return null; return data.data; }  async function initiateUwinpayPayout(payout, baseUrl) { const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYOUT_PATH); if (!UWINPAY_MERCHANT_CODE \vert{}\vert{} !UWINPAY_PRIVATE_KEY) { throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY for UwinPay payout"); }  const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE, merchant_order_no: payout.merchant_order_no, account_type: "IFSC", account_code: payout.account_code, account_number: payout.account_number, name: payout.beneficiary_name, mobile: payout.mobile, email: payout.email, amount: payout.amount, notify_url: `${baseUrl}/api/payout/webhook`,
     order_time: Math.floor(Date.now() / 1000),
     description: payout.remarks,
     customer_ip: payout.customer_ip
@@ -617,7 +343,7 @@ async function initiateUwinpayPayout(payout, baseUrl) {
     parsed = rawText ? JSON.parse(rawText) : {};
   } catch (_) {
     const err = new Error(
-      `Non-JSON UwinPay payout response (HTTP ${resp.status}): ${rawText.slice(0, 250)}`
+      `Non-JSON UwinPay payout response (HTTP ${resp.status}):${rawText.slice(0, 250)}`
     );
     err.provider_response = rawText.slice(0, 500);
     throw err;
@@ -628,148 +354,7 @@ async function initiateUwinpayPayout(payout, baseUrl) {
     const err = new Error(
       parsed?.message ||
         parsed?.msg ||
-        `UwinPay payout rejected (HTTP ${resp.status}, code ${parsed?.code})`
-    );
-    err.provider_response = parsed;
-    throw err;
-  }
-
-  const d = parsed?.data || parsed || {};
-  return {
-    status: mapUwinpayPayoutStatus(d?.status, d?.is_reverse),
-    external_order_no: String(d?.order_no || d?.orderNo || "").trim(),
-    utr: String(d?.identifier || d?.utr || d?.rrn || "").trim(),
-    provider_response: parsed
-  };
-}
-
-async function queryUwinpayPayout(payout) {
-  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) return null;
-  const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYOUT_QUERY_PATH);
-  const reqPayload = {
-    merchant_code: UWINPAY_MERCHANT_CODE,
-    merchant_order_no: payout.merchant_order_no
-  };
-  reqPayload.sign = signUwinpayParams(reqPayload);
-
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
-  const json = await resp.json().catch(() => ({}));
-  const codeNum = json?.code !== undefined ? Number(json.code) : undefined;
-  if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !json?.data) return null;
-  return json.data;
-}
-
-async function queryUwinpayBalance() {
-  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
-    throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY");
-  }
-  const requestUrl = resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH);
-  const reqPayload = {
-    merchant_code: UWINPAY_MERCHANT_CODE
-  };
-  reqPayload.sign = signUwinpayParams(reqPayload);
-
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
-  const json = await resp.json().catch(() => ({}));
-  const codeNum = json?.code !== undefined ? Number(json.code) : undefined;
-  if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !json?.data) {
-    throw new Error(json?.message || json?.msg || "Failed to query UwinPay balance");
-  }
-  return json.data;
-}
-
-async function dispatchWebhook(order) {
-  const targetUrl = order.notify_url || DEFAULT_WEBHOOK_URL;
-  if (!targetUrl) return { sent: false, reason: "missing_notify_url" };
-
-  const webhookPayload = {
-    order_id: order.order_id,
-    merchant_order_id: order.merchant_order_id,
-    amount: order.amount,
-    status: order.status,
-    utr: order.utr || ""
-  };
-  if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
-
-  try {
-    const resp = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(webhookPayload)
-    });
-    const text = await resp.text();
-    return { sent: true, status: resp.status, body: text };
-  } catch (err) {
-    return { sent: false, error: err.message };
-  }
-}
-
-async function dispatchPayoutWebhook(payout) {
-  const targetUrl = payout.notify_url || DEFAULT_PAYOUT_WEBHOOK_URL;
-  if (!targetUrl) return { sent: false, reason: "missing_notify_url" };
-
-  const webhookPayload = {
-    event: "payout.status",
-    payout_id: payout.payout_id,
-    external_order_no: payout.external_order_no || "",
-    merchant_order_no: payout.merchant_order_no,
-    merchant_order_id: payout.merchant_order_id,
-    account_type: payout.account_type,
-    account_code: payout.account_code,
-    account_number: payout.account_number,
-    amount: payout.amount,
-    fee: payout.fee || "",
-    status: payout.status,
-    is_reverse: payout.is_reverse || 0,
-    error_message: payout.error_message || "",
-    utr: payout.utr || ""
-  };
-  if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
-
-  try {
-    const resp = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(webhookPayload)
-    });
-    const text = await resp.text();
-    return { sent: true, status: resp.status, body: text };
-  } catch (err) {
-    return { sent: false, error: err.message };
-  }
-}
-
-async function createOrderRecord({
-  amount,
-  merchant_order_id,
-  merchant_id,
-  slot_id,
-  note,
-  notify_url,
-  upi_vpa,
-  name,
-  mobile,
-  email,
-  customer_ip,
-  baseUrl
-}) {
-  const numericAmount = Number(amount);
-  if (!Number.isFinite(numericAmount) || numericAmount <= 0) return null;
-
-  const orderId = `NP${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
-  const merchantOrderId =
-    typeof merchant_order_id === "string" && merchant_order_id.trim()
-      ? merchant_order_id.trim()
-      : orderId;
-  const orderNote = typeof note === "string" && note.trim() ? note.trim() : `Order ${orderId}`;
+        `UwinPay payout rejected (HTTP ${resp.status}, code ${parsed?.code})` ); err.provider_response = parsed; throw err; }  const d = parsed?.data \vert{}\vert{} parsed \vert{}\vert{} {}; return { status: mapUwinpayPayoutStatus(d?.status, d?.is_reverse), external_order_no: String(d?.order_no \vert{}\vert{} d?.orderNo \vert{}\vert{} "").trim(), utr: String(d?.identifier \vert{}\vert{} d?.utr \vert{}\vert{} d?.rrn \vert{}\vert{} "").trim(), provider_response: parsed }; }  async function queryUwinpayPayout(payout) { if (!UWINPAY_MERCHANT_CODE \vert{}\vert{} !UWINPAY_PRIVATE_KEY) return null; const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYOUT_QUERY_PATH); const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE, merchant_order_no: payout.merchant_order_no }; reqPayload.sign = signUwinpayParams(reqPayload);  const resp = await fetch(requestUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) }); const json = await resp.json().catch(() => ({})); const codeNum = json?.code !== undefined ? Number(json.code) : undefined; if (!resp.ok \vert{}\vert{} (codeNum !== 200 && codeNum !== 0) \vert{}\vert{} !json?.data) return null; return json.data; }  async function queryUwinpayBalance() { if (!UWINPAY_MERCHANT_CODE \vert{}\vert{} !UWINPAY_PRIVATE_KEY) { throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY"); } const requestUrl = resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH); const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE }; reqPayload.sign = signUwinpayParams(reqPayload);  const resp = await fetch(requestUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) }); const json = await resp.json().catch(() => ({})); const codeNum = json?.code !== undefined ? Number(json.code) : undefined; if (!resp.ok \vert{}\vert{} (codeNum !== 200 && codeNum !== 0) \vert{}\vert{} !json?.data) { throw new Error(json?.message \vert{}\vert{} json?.msg \vert{}\vert{} "Failed to query UwinPay balance"); } return json.data; }  async function dispatchWebhook(order) { const targetUrl = order.notify_url \vert{}\vert{} DEFAULT_WEBHOOK_URL; if (!targetUrl) return { sent: false, reason: "missing_notify_url" };  const webhookPayload = { order_id: order.order_id, merchant_order_id: order.merchant_order_id, amount: order.amount, status: order.status, utr: order.utr \vert{}\vert{} "" }; if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);  try { const resp = await fetch(targetUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(webhookPayload) }); const text = await resp.text(); return { sent: true, status: resp.status, body: text }; } catch (err) { return { sent: false, error: err.message }; } }  async function dispatchPayoutWebhook(payout) { const targetUrl = payout.notify_url \vert{}\vert{} DEFAULT_PAYOUT_WEBHOOK_URL; if (!targetUrl) return { sent: false, reason: "missing_notify_url" };  const webhookPayload = { event: "payout.status", payout_id: payout.payout_id, external_order_no: payout.external_order_no \vert{}\vert{} "", merchant_order_no: payout.merchant_order_no, merchant_order_id: payout.merchant_order_id, account_type: payout.account_type, account_code: payout.account_code, account_number: payout.account_number, amount: payout.amount, fee: payout.fee \vert{}\vert{} "", status: payout.status, is_reverse: payout.is_reverse \vert{}\vert{} 0, error_message: payout.error_message \vert{}\vert{} "", utr: payout.utr \vert{}\vert{} "" }; if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);  try { const resp = await fetch(targetUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(webhookPayload) }); const text = await resp.text(); return { sent: true, status: resp.status, body: text }; } catch (err) { return { sent: false, error: err.message }; } }  async function createOrderRecord({ amount, merchant_order_id, merchant_id, slot_id, note, notify_url, upi_vpa, name, mobile, email, customer_ip, baseUrl }) { const numericAmount = Number(amount); if (!Number.isFinite(numericAmount) \vert{}\vert{} numericAmount <= 0) return null;  const orderId = `NP${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`; const merchantOrderId = typeof merchant_order_id === "string" && merchant_order_id.trim() ? merchant_order_id.trim() : orderId; const orderNote = typeof note === "string" && note.trim() ? note.trim() : `Order ${orderId}`;
   const webhookTarget =
     typeof notify_url === "string" && notify_url.trim()
       ? notify_url.trim()
@@ -792,162 +377,7 @@ async function createOrderRecord({
         orderId,
         amountStr,
         note: orderNote,
-        notifyUrl: `${gatewayOrigin}/api/external/payin-webhook`,
-        returnUrl: defaultCheckoutUrl,
-        payer: { name, mobile, email },
-        customerIp: customer_ip
-      });
-      uwinpayDebug = ext?.debug || null;
-    } catch (err) {
-      uwinpayDebug = err?.debug || { errorMessage: err.message };
-      fallbackReason = err.message || "UwinPay unavailable";
-      if (!ALLOW_UWINPAY_FALLBACK) {
-        err.debug = uwinpayDebug;
-        throw err;
-      }
-    }
-  }
-
-  const pickedOption = ext
-    ? { slot_id: "UWINPAY", type: "DYNAMIC_QR", upi_id: ext.upi_vpa || "", qr_url: "" }
-    : await resolvePaymentOption(merchant_id, slot_id);
-
-  const vpa =
-    typeof upi_vpa === "string" && upi_vpa.trim()
-      ? upi_vpa.trim()
-      : pickedOption.upi_id || "";
-
-  const checkoutUrl =
-    EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : defaultCheckoutUrl;
-
-  const order = {
-    order_id: orderId,
-    external_order_no: ext?.external_order_no || "",
-    external_payment_url: ext?.payment_url || "",
-    external_reference: ext?.reference || "",
-    external_upi_intent: ext?.upi_intent || "",
-    paytm_url: ext?.paytm_url || "",
-    phonepe_url: ext?.phonepe_url || "",
-    gpay_url: ext?.gpay_url || "",
-    merchant_id: String(merchant_id || "MERCH_DEFAULT").trim(),
-    merchant_order_id: merchantOrderId,
-    amount: amountStr,
-    note: orderNote,
-    upi_vpa: vpa,
-    qr_url: pickedOption.qr_url || "",
-    payment_type: pickedOption.type || "DYNAMIC_QR",
-    payment_slot: pickedOption.slot_id || (ext ? "UWINPAY" : "FALLBACK"),
-    fallback_reason: fallbackReason,
-    checkout_url: checkoutUrl,
-    notify_url: webhookTarget,
-    status: "PENDING",
-    utr: "",
-    submitted_utr: "",
-    uwinpay_debug: uwinpayDebug
-  };
-
-  await persistOrder(order);
-  return order;
-}
-
-app.get("/health", (req, res) => {
-  res.json({
-    ok: true,
-    storageEngine: USE_PG ? "postgresql" : "json_file",
-    hasSecret: Boolean(WEBHOOK_SECRET),
-    uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
-    externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
-    allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
-    uwinpayBaseUrl: UWINPAY_BASE_URL,
-    uwinpayPayinPath: UWINPAY_PAYIN_PATH,
-    uwinpayPayoutPath: UWINPAY_PAYOUT_PATH,
-    uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
-    ordersFile: DATA_FILE,
-    payoutsFile: PAYOUTS_FILE,
-    gatewayUrl: getRequestBaseUrl(req),
-    webhookUrl: DEFAULT_WEBHOOK_URL,
-    ordersCount: orders.size,
-    payoutsCount: payouts.size
-  });
-});
-
-app.get("/api/debug/outbound-ip", async (_req, res) => {
-  try {
-    const r = await fetch("https://api.ipify.org?format=json");
-    const data = await r.json();
-    res.json(data);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.get("/api/debug/uwinpay-config", (_req, res) => {
-  res.json({
-    storageEngine: USE_PG ? "postgresql" : "json_file",
-    uwinpayBaseUrl: UWINPAY_BASE_URL,
-    uwinpayPayinPath: UWINPAY_PAYIN_PATH,
-    uwinpayQueryPath: UWINPAY_QUERY_PATH,
-    uwinpayPayoutEndpoint: resolveUwinpayEndpoint(UWINPAY_PAYOUT_PATH),
-    uwinpayPayoutQueryEndpoint: resolveUwinpayEndpoint(UWINPAY_PAYOUT_QUERY_PATH),
-    uwinpayBalanceEndpoint: resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH),
-    uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
-    uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
-    ordersFile: DATA_FILE,
-    payoutsFile: PAYOUTS_FILE,
-    externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
-    allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
-    hasPrivateKeyEnv: Boolean(UWINPAY_PRIVATE_KEY),
-    hasPublicKeyEnv: Boolean(UWINPAY_PUBLIC_KEY)
-  });
-});
-
-app.get("/api/payout/balance", async (_req, res) => {
-  try {
-    const data = await queryUwinpayBalance();
-    return res.json({ code: 200, data });
-  } catch (err) {
-    return res.status(502).json({ code: 502, message: err.message || "Failed to fetch balance" });
-  }
-});
-
-app.post("/api/payout/create", async (req, res) => {
-  try {
-    const body = req.body || {};
-    const check = validateBankPayoutInput({
-      account_number: body.account_number || body.account_no || body.bank_account,
-      account_code: body.account_code || body.ifsc || body.ifsc_code,
-      amount: body.amount
-    });
-    if (!check.ok) {
-      return res.status(400).json({ code: 400, message: check.error });
-    }
-
-    const payoutId = `PO${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
-    const merchantOrderNo =
-      typeof (body.merchant_order_no || body.merchant_order_id) === "string" &&
-      String(body.merchant_order_no || body.merchant_order_id).trim()
-        ? String(body.merchant_order_no || body.merchant_order_id).trim()
-        : payoutId;
-
-    const forwardedIp = normalizeIpv4(
-      body.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
-    );
-
-    const payout = {
-      payout_id: payoutId,
-      external_order_no: "",
-      merchant_id: String(body.merchant_id || "MERCH_DEFAULT").trim(),
-      merchant_order_no: merchantOrderNo,
-      merchant_order_id: merchantOrderNo,
-      account_type: "IFSC",
-      account_code: check.account_code,
-      account_number: check.account_number,
-      amount: check.amount,
-      fee: "",
-      beneficiary_name: String(body.name || body.beneficiary_name || "Beneficiary").trim(),
-      mobile: String(body.mobile || "9999999999").trim(),
-      email: String(body.email || "payout@novopay.local").trim(),
-      remarks: String(body.description || body.remarks || body.note || `Payout ${payoutId}`).slice(0, 80),
+        notifyUrl: `${gatewayOrigin}/api/external/payin-webhook`, returnUrl: defaultCheckoutUrl, payer: { name, mobile, email }, customerIp: customer_ip }); uwinpayDebug = ext?.debug \vert{}\vert{} null; } catch (err) { uwinpayDebug = err?.debug \vert{}\vert{} { errorMessage: err.message }; fallbackReason = err.message \vert{}\vert{} "UwinPay unavailable"; if (!ALLOW_UWINPAY_FALLBACK) { err.debug = uwinpayDebug; throw err; } } }  const pickedOption = ext ? { slot_id: "UWINPAY", type: "DYNAMIC_QR", upi_id: ext.upi_vpa \vert{}\vert{} "", qr_url: "" } : await resolvePaymentOption(merchant_id, slot_id);  const vpa = typeof upi_vpa === "string" && upi_vpa.trim() ? upi_vpa.trim() : pickedOption.upi_id \vert{}\vert{} "";  const checkoutUrl = EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : defaultCheckoutUrl;  const order = { order_id: orderId, external_order_no: ext?.external_order_no \vert{}\vert{} "", external_payment_url: ext?.payment_url \vert{}\vert{} "", external_reference: ext?.reference \vert{}\vert{} "", external_upi_intent: ext?.upi_intent \vert{}\vert{} "", paytm_url: ext?.paytm_url \vert{}\vert{} "", phonepe_url: ext?.phonepe_url \vert{}\vert{} "", gpay_url: ext?.gpay_url \vert{}\vert{} "", merchant_id: String(merchant_id \vert{}\vert{} "MERCH_DEFAULT").trim(), merchant_order_id: merchantOrderId, amount: amountStr, note: orderNote, upi_vpa: vpa, qr_url: pickedOption.qr_url \vert{}\vert{} "", payment_type: pickedOption.type \vert{}\vert{} "DYNAMIC_QR", payment_slot: pickedOption.slot_id \vert{}\vert{} (ext ? "UWINPAY" : "FALLBACK"), fallback_reason: fallbackReason, checkout_url: checkoutUrl, notify_url: webhookTarget, status: "PENDING", utr: "", submitted_utr: "", uwinpay_debug: uwinpayDebug };  await persistOrder(order); return order; }  app.get("/health", (req, res) => { res.json({ ok: true, storageEngine: USE_PG ? "postgresql" : "json_file", hasSecret: Boolean(WEBHOOK_SECRET), uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY), externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT, allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK, uwinpayBaseUrl: UWINPAY_BASE_URL, uwinpayPayinPath: UWINPAY_PAYIN_PATH, uwinpayPayoutPath: UWINPAY_PAYOUT_PATH, uwinpayAccountType: UWINPAY_ACCOUNT_TYPE, ordersFile: DATA_FILE, payoutsFile: PAYOUTS_FILE, gatewayUrl: getRequestBaseUrl(req), webhookUrl: DEFAULT_WEBHOOK_URL, ordersCount: orders.size, payoutsCount: payouts.size }); });  app.get("/api/debug/outbound-ip", async (_req, res) => { try { const r = await fetch("https://api.ipify.org?format=json"); const data = await r.json(); res.json(data); } catch (err) { res.status(500).json({ error: err.message }); } });  app.get("/api/debug/uwinpay-config", (_req, res) => { res.json({ storageEngine: USE_PG ? "postgresql" : "json_file", uwinpayBaseUrl: UWINPAY_BASE_URL, uwinpayPayinPath: UWINPAY_PAYIN_PATH, uwinpayQueryPath: UWINPAY_QUERY_PATH, uwinpayPayoutEndpoint: resolveUwinpayEndpoint(UWINPAY_PAYOUT_PATH), uwinpayPayoutQueryEndpoint: resolveUwinpayEndpoint(UWINPAY_PAYOUT_QUERY_PATH), uwinpayBalanceEndpoint: resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH), uwinpayMerchantCode: UWINPAY_MERCHANT_CODE, uwinpayAccountType: UWINPAY_ACCOUNT_TYPE, ordersFile: DATA_FILE, payoutsFile: PAYOUTS_FILE, externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT, allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK, hasPrivateKeyEnv: Boolean(UWINPAY_PRIVATE_KEY), hasPublicKeyEnv: Boolean(UWINPAY_PUBLIC_KEY) }); });  app.get("/api/payout/balance", async (_req, res) => { try { const data = await queryUwinpayBalance(); return res.json({ code: 200, data }); } catch (err) { return res.status(502).json({ code: 502, message: err.message \vert{}\vert{} "Failed to fetch balance" }); } });  app.post("/api/payout/create", async (req, res) => { try { const body = req.body \vert{}\vert{} {}; const check = validateBankPayoutInput({ account_number: body.account_number \vert{}\vert{} body.account_no \vert{}\vert{} body.bank_account, account_code: body.account_code \vert{}\vert{} body.ifsc \vert{}\vert{} body.ifsc_code, amount: body.amount }); if (!check.ok) { return res.status(400).json({ code: 400, message: check.error }); }  const payoutId = `PO${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`; const merchantOrderNo = typeof (body.merchant_order_no \vert{}\vert{} body.merchant_order_id) === "string" && String(body.merchant_order_no \vert{}\vert{} body.merchant_order_id).trim() ? String(body.merchant_order_no \vert{}\vert{} body.merchant_order_id).trim() : payoutId;  const forwardedIp = normalizeIpv4( body.customer_ip \vert{}\vert{} req.headers["x-forwarded-for"] \vert{}\vert{} req.socket?.remoteAddress \vert{}\vert{} "" );  const payout = { payout_id: payoutId, external_order_no: "", merchant_id: String(body.merchant_id \vert{}\vert{} "MERCH_DEFAULT").trim(), merchant_order_no: merchantOrderNo, merchant_order_id: merchantOrderNo, account_type: "IFSC", account_code: check.account_code, account_number: check.account_number, amount: check.amount, fee: "", beneficiary_name: String(body.name \vert{}\vert{} body.beneficiary_name \vert{}\vert{} "Beneficiary").trim(), mobile: String(body.mobile \vert{}\vert{} "9999999999").trim(), email: String(body.email \vert{}\vert{} "payout@novopay.local").trim(), remarks: String(body.description \vert{}\vert{} body.remarks \vert{}\vert{} body.note \vert{}\vert{} `Payout ${payoutId}`).slice(0, 80),
       customer_ip: forwardedIp,
       notify_url:
         typeof body.notify_url === "string" && body.notify_url.trim()
