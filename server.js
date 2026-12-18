@@ -131,6 +131,40 @@ function getWebhookOrigin() {
   }
 }
 
+async function syncOrderStatusFromWebhook(order) {
+  if (!order || String(order.status || "").toUpperCase() !== "PENDING") return order;
+
+  try {
+    const whOrigin = getWebhookOrigin();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+
+    const resp = await fetch(
+      `${whOrigin}/api/order-status/${encodeURIComponent(order.order_id)}`,
+      { cache: "no-store", signal: controller.signal }
+    );
+    clearTimeout(timer);
+
+    if (!resp.ok) return order;
+    const data = await resp.json().catch(() => null);
+    const whOrder = data?.order;
+    const whStatus = String(whOrder?.status || "").toUpperCase();
+
+    if (whStatus === "PAID" || whStatus === "SUCCESS") {
+      order.status = "PAID";
+      if (whOrder?.utr) order.utr = String(whOrder.utr).trim();
+      await persistOrder(order);
+    } else if (whStatus === "FAILED" || whStatus === "EXPIRED" || whStatus === "CANCELLED") {
+      order.status = whStatus;
+      await persistOrder(order);
+    }
+  } catch (_) {
+    // Ignore transient webhook lookup errors
+  }
+
+  return order;
+}
+
 function validateBankPayoutInput({ account_number, account_code, amount }) {
   const cleanAccount = String(account_number || "").replace(/\s+/g, "").trim();
   const cleanIfsc = String(account_code || "").replace(/\s+/g, "").toUpperCase().trim();
@@ -1109,16 +1143,22 @@ app.get("/api/h2h/order/:orderId", async (req, res) => {
   const order = orders.get(req.params.orderId);
   if (!order) return res.status(404).json({ code: 404, message: "Order not found" });
 
-  if (order.status === "PENDING" && order.payment_slot === "UWINPAY") {
-    try {
-      const qData = await queryUwinpayOrder(order);
-      if (qData && (Number(qData.status) === 1 || Number(qData.status) === 2)) {
-        order.status = "PAID";
-        if (qData.identifier) order.utr = String(qData.identifier);
-        await persistOrder(order);
-        await dispatchWebhook(order);
-      }
-    } catch (_) {}
+  if (order.status === "PENDING") {
+    if (order.payment_slot === "UWINPAY") {
+      try {
+        const qData = await queryUwinpayOrder(order);
+        if (qData && (Number(qData.status) === 1 || Number(qData.status) === 2)) {
+          order.status = "PAID";
+          if (qData.identifier) order.utr = String(qData.identifier);
+          await persistOrder(order);
+          await dispatchWebhook(order);
+        }
+      } catch (_) {}
+    }
+
+    if (order.status === "PENDING") {
+      await syncOrderStatusFromWebhook(order);
+    }
   }
 
   return res.json({ code: 200, data: order });
@@ -1136,7 +1176,7 @@ app.post("/api/orders/:orderId/utr", async (req, res) => {
   return res.json({ ok: true, order_id: orderId, utr });
 });
 
-app.get("/pay", (req, res) => {
+app.get("/pay", async (req, res) => {
   const orderId = String(req.query.order_id || "").trim();
   const order = orderId ? orders.get(orderId) : null;
 
@@ -1149,6 +1189,10 @@ app.get("/pay", (req, res) => {
   <p style="color:#6b7280;">No order found for ID: <code>${orderId || "(missing)"}</code></p>
 </body>
 </html>`);
+  }
+
+  if (String(order.status || "PENDING").toUpperCase() === "PENDING") {
+    await syncOrderStatusFromWebhook(order);
   }
 
   const amountStr = Number(order.amount || 0).toFixed(2);
