@@ -28,7 +28,6 @@ const pool = USE_PG
     })
   : null;
 
-// Merchant 900851 keys (can also be overridden via UWINPAY_PRIVATE_KEY / UWINPAY_PUBLIC_KEY env vars)
 const PRODUCTION_UWINPAY_PRIVATE_KEY =
   "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDap0dDJaQu/nCMEzwMmK9m8tI1hKlrY2lO/d7LDl5gwU82g9uYcj31qDrHenVuXonOCj+FZfKiviqpe4eaeKg387vqtWGzQCq3Zf9/iEQfvRbVIwpEhXYU2uiZqyOqayafBclTFwYG0Vj/PpD6Ifw6kW6jRvQNrtwMhatikFTSSFe+Fu9+et6vRiqV8UJ9x1YH4i9sxopNrhGOmdoFGSHhDHRGoplzY8BI6K8jfhaA7NdKZxuUTVkoiihNuTpF6GOb5RMacz6sg+FrSPz9A0a7QVxjlHqfKUBQ3VOXBOd3W+gdOJarp6VMFnQzMWLtnZ8A761kqHgmUFo3itEcOR7tAgMBAAECggEAAVCEIyk0xXuOHal38PNyCoJnNR8pDZY5adoo3rulYZuH6GH+jfoR2Uo7oDtiPVmgJnb1Ts4AGW5fP0mY1Rrol/2FIbIZdkRqfVPFp3SgRDiUzI87XpIW1aVDRLk8q6edQdN9FFzNEnlruY0cvgQ6SffZ3G1uxi5I8GJVV3BasjDuTarte4K7ssOA4GJGG2c/7Y/s4NfDppyOOoQg8CVKldSyEPOpRPPCSD1OTwSpB8kC4aUbcyzEODsuov5toVAliGiemoWQPEHKUKiL3q5KkCy0AZWgYHfJ8vYXjZPGjCO+e14r8ci6ff/iFsOa++GODtlYBjET3e5fmytqBxoDAQKBgQDnTS1HiTvxk8Ytu9eQKFG2scUF9p94NRqd1R+wITzntP9lq1OeSuINDWVd8gChFq57c0TlH8X3GIJesEdYzPfLdOWmAwDnhKe3VpXtttU6vUj39AIyWRi1GNQz6TQff5EippkOO5EauoTqE00gYqOfI9Cjx/+1FKpHn2Q2dqvLzQKBgQDyAFtDnL19rY/QvhBH/DZhu5HUftThxUY8cxKPEn4wWLN1fuWUGYtLRi0xy4AGqzDuQbMLY36uFZ32+52odnxjz9UvRh6uVqAEGqMfXsP6y8RLjv92/nwhePvLbUb0NK3HVwK9vut6gG5lUXiQ2JiTvlJzLC/fAJlg3FxnoaC/oQKBgQCK3lAoGeGuaY1bWeLS/xIIQPTMXsRhlGh1iEZtJZd+ebG4pcMfT1Ami/tnCuuLy6VYIt2jPo9JiiKDnQxI6U6AjZ9vK3B4j7FuJoL/ZHzitlA/5fUHq2xlFhIZVJLhsmI9zo4n+GVnCcLREmOE5RPdcNBL9MC2REDznWO6O0drpQKBgQCYKwM4A4HfWdhZgHmKWhvz3la3UD0Z7crZTd44mn9AdTX6xp0jP+Cnp2vZqMVK7DArUKJ9ocVRP4SBffvHpyFWPaQmQqgeJZgenIU/v33p4GEAxdz6/NAe2A0z//WirtEqzBqMJ1W4RLOl/9GY+qkOFZmQlBNR3PWUw1tTSn1ioQKBgEj4lgyqm28NGzunn/DwGwQs1d7zL6K7+2ir0DraOXt7wrf9uy6p8Qg5K98umoQm5u+5P8hC+NBhf7rE0+YtALTfX+Kb6pk7X19qQrJ5iGTv+8LFJ2E/r8Q5kBJMdUcLlkdA/HJm7s0qSrKQT3VYDB4Tgxgr9me2LDjtKlfNjZ9z";
 
@@ -46,6 +45,7 @@ const UWINPAY_PUBLIC_KEY_RAW = (
 ).trim();
 
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "Payment").trim();
+const DEFAULT_UPI_ID = (process.env.DEFAULT_UPI_ID || "novopay@upi").trim();
 const SUPPORT_EMAIL = (process.env.SUPPORT_EMAIL || "support@novopay.local").trim();
 const DEFAULT_GATEWAY_URL = (
   process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
@@ -162,18 +162,12 @@ function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
   const stStr = String(statusVal || "").toUpperCase();
   const reversed = Number(isReverseVal) === 1;
 
-  if (reversed || ["REVERSED", "REFUNDED"].includes(stStr)) {
-    return "REVERSED";
-  }
-  if (stNum === 2 || ["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stStr)) {
-    return "SUCCESS";
-  }
+  if (reversed || ["REVERSED", "REFUNDED"].includes(stStr)) return "REVERSED";
+  if (stNum === 2 || ["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stStr)) return "SUCCESS";
   if ([3, 4, 5].includes(stNum) || ["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stStr)) {
     return "FAILED";
   }
-  if (stNum === 1 || ["PROCESSING", "IN_PROCESS"].includes(stStr)) {
-    return "PROCESSING";
-  }
+  if (stNum === 1 || ["PROCESSING", "IN_PROCESS"].includes(stStr)) return "PROCESSING";
   return "PENDING";
 }
 
@@ -309,9 +303,7 @@ function getRequestBaseUrl(req) {
     .split(",")[0]
     .trim();
   const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").trim();
-  if (host) {
-    return `${proto}://${host}`.replace(/\/+$/, "");
-  }
+  if (host) return `${proto}://${host}`.replace(/\/+$/, "");
   return DEFAULT_GATEWAY_URL;
 }
 
@@ -440,12 +432,7 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
     console.warn("Could not fetch payment option from webhook service:", err.message);
   }
 
-  return {
-    slot_id: "FALLBACK",
-    type: "STATIC_UPI",
-    upi_id: "",
-    qr_url: ""
-  };
+  return { slot_id: "FALLBACK", type: "STATIC_UPI", upi_id: "", qr_url: "" };
 }
 
 async function createUwinpayOrder({
@@ -519,9 +506,7 @@ async function createUwinpayOrder({
   const codeNum = data?.code !== undefined ? Number(data.code) : undefined;
   if (!resp.ok || (codeNum !== undefined && codeNum !== 200 && codeNum !== 0)) {
     debugInfo.errorMessage =
-      data?.message ||
-      data?.msg ||
-      `UwinPay rejected request (HTTP ${resp.status}, code ${data?.code})`;
+      data?.message || data?.msg || `UwinPay rejected request (HTTP ${resp.status}, code ${data?.code})`;
     const err = new Error(debugInfo.errorMessage);
     err.debug = debugInfo;
     throw err;
@@ -530,13 +515,7 @@ async function createUwinpayOrder({
   const d = data?.data || data || {};
   const parsed = parseUwinpayExtraAndUpi(d?.reference, d?.extra, d);
   const paymentUrl = String(
-    d?.pay_link ||
-      d?.payUrl ||
-      d?.pay_url ||
-      d?.checkout_url ||
-      d?.url ||
-      parsed.upi_intent ||
-      ""
+    d?.pay_link || d?.payUrl || d?.pay_url || d?.checkout_url || d?.url || parsed.upi_intent || ""
   ).trim();
 
   if (!paymentUrl) {
@@ -616,9 +595,7 @@ async function initiateUwinpayPayout(payout, baseUrl) {
   try {
     parsed = rawText ? JSON.parse(rawText) : {};
   } catch (_) {
-    const err = new Error(
-      `Non-JSON UwinPay payout response (HTTP ${resp.status}): ${rawText.slice(0, 250)}`
-    );
+    const err = new Error(`Non-JSON UwinPay payout response (HTTP ${resp.status}): ${rawText.slice(0, 250)}`);
     err.provider_response = rawText.slice(0, 500);
     throw err;
   }
@@ -626,9 +603,7 @@ async function initiateUwinpayPayout(payout, baseUrl) {
   const codeNum = parsed?.code !== undefined ? Number(parsed.code) : undefined;
   if (!resp.ok || (codeNum !== undefined && codeNum !== 200 && codeNum !== 0)) {
     const err = new Error(
-      parsed?.message ||
-        parsed?.msg ||
-        `UwinPay payout rejected (HTTP ${resp.status}, code ${parsed?.code})`
+      parsed?.message || parsed?.msg || `UwinPay payout rejected (HTTP ${resp.status}, code ${parsed?.code})`
     );
     err.provider_response = parsed;
     throw err;
@@ -668,9 +643,7 @@ async function queryUwinpayBalance() {
     throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY");
   }
   const requestUrl = resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH);
-  const reqPayload = {
-    merchant_code: UWINPAY_MERCHANT_CODE
-  };
+  const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE };
   reqPayload.sign = signUwinpayParams(reqPayload);
 
   const resp = await fetch(requestUrl, {
@@ -692,6 +665,7 @@ async function dispatchWebhook(order) {
 
   const webhookPayload = {
     order_id: order.order_id,
+    merchant_id: order.merchant_id || "MERCH_DEFAULT",
     merchant_order_id: order.merchant_order_id,
     amount: order.amount,
     status: order.status,
@@ -815,7 +789,7 @@ async function createOrderRecord({
   const vpa =
     typeof upi_vpa === "string" && upi_vpa.trim()
       ? upi_vpa.trim()
-      : pickedOption.upi_id || "";
+      : pickedOption.upi_id || DEFAULT_UPI_ID;
 
   const checkoutUrl =
     EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : defaultCheckoutUrl;
@@ -918,9 +892,7 @@ app.post("/api/payout/create", async (req, res) => {
       account_code: body.account_code || body.ifsc || body.ifsc_code,
       amount: body.amount
     });
-    if (!check.ok) {
-      return res.status(400).json({ code: 400, message: check.error });
-    }
+    if (!check.ok) return res.status(400).json({ code: 400, message: check.error });
 
     const payoutId = `PO${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
     const merchantOrderNo =
@@ -987,9 +959,7 @@ app.get("/api/payout/:payoutId", async (req, res) => {
       (p) => p.merchant_order_no === key || p.external_order_no === key
     );
 
-  if (!payout) {
-    return res.status(404).json({ code: 404, message: "Payout not found" });
-  }
+  if (!payout) return res.status(404).json({ code: 404, message: "Payout not found" });
 
   if (["PENDING", "PROCESSING"].includes(String(payout.status).toUpperCase())) {
     try {
@@ -1013,9 +983,7 @@ app.post("/api/payout/webhook", async (req, res) => {
   try {
     const body = req.body || {};
     const sigCheck = verifyUwinpaySignature(body);
-    if (!sigCheck.skipped && !sigCheck.verified) {
-      return res.status(401).send("invalid_sign");
-    }
+    if (!sigCheck.skipped && !sigCheck.verified) return res.status(401).send("invalid_sign");
 
     const refId = String(body.merchant_order_no || body.payout_id || "").trim();
     const payout =
@@ -1052,9 +1020,7 @@ app.post("/api/external/payin-webhook", async (req, res) => {
   try {
     const body = req.body || {};
     const sigCheck = verifyUwinpaySignature(body);
-    if (!sigCheck.skipped && !sigCheck.verified) {
-      return res.status(401).send("invalid_sign");
-    }
+    if (!sigCheck.skipped && !sigCheck.verified) return res.status(401).send("invalid_sign");
 
     const orderId = String(body.merchant_order_no || body.order_id || "").trim();
     const order =
@@ -1178,95 +1144,155 @@ app.get("/pay", (req, res) => {
     return res.status(404).type("html").send(`<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Order Not Found</title></head>
-<body style="font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px;">
+<body style="font-family:system-ui,sans-serif;background:#f2f4f8;color:#1f2937;padding:24px;">
   <h2>Order Not Found</h2>
-  <p style="color:#94a3b8;">No order found for ID: <code>${orderId || "(missing)"}</code></p>
+  <p style="color:#6b7280;">No order found for ID: <code>${orderId || "(missing)"}</code></p>
 </body>
 </html>`);
   }
 
-  const upiLink =
-    order.external_upi_intent ||
-    (order.upi_vpa
-      ? `upi://pay?pa=${encodeURIComponent(order.upi_vpa)}&pn=${encodeURIComponent(MERCHANT_DISPLAY_NAME)}&am=${encodeURIComponent(order.amount)}&cu=INR&tn=${encodeURIComponent(order.order_id)}`
-      : "");
+  const amountStr = Number(order.amount || 0).toFixed(2);
+  const vpa = order.upi_vpa || DEFAULT_UPI_ID;
+  const upiQuery = new URLSearchParams({
+    pa: vpa,
+    pn: MERCHANT_DISPLAY_NAME,
+    tr: order.order_id,
+    tn: `Order ${order.order_id}`,
+    am: amountStr,
+    cu: "INR"
+  }).toString();
 
-  const qrSrc =
-    order.qr_url ||
-    (upiLink
-      ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiLink)}`
-      : "");
+  const paytmHref = order.paytm_url || `paytmmp://pay?${upiQuery}`;
+  const phonepeHref = order.phonepe_url || `phonepe://pay?${upiQuery}`;
+  const gpayHref = order.gpay_url || `tez://upi/pay?${upiQuery}`;
+  const otherHref = order.external_upi_intent || `upi://pay?${upiQuery}`;
+
+  const statusUpper = String(order.status || "PENDING").toUpperCase();
+  const isPaid = statusUpper === "PAID" || statusUpper === "SUCCESS";
+  const badgeClass = isPaid
+    ? "badge-paid"
+    : statusUpper === "FAILED" || statusUpper === "EXPIRED"
+      ? "badge-failed"
+      : "badge-pending";
 
   return res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Checkout — ${order.order_id}</title>
+  <title>Payment</title>
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; padding: 24px; }
-    .card { width: 100%; max-width: 440px; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; }
-    h1 { margin: 0 0 6px; font-size: 20px; color: #fff; }
-    .amt { font-size: 28px; font-weight: 700; color: #4ade80; margin: 8px 0 16px; }
-    .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #334155; }
-    .mono { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
-    .qr-box { text-align: center; background: #fff; padding: 12px; border-radius: 10px; margin: 16px 0; }
-    .qr-box img { width: 200px; height: 200px; display: block; margin: 0 auto; }
-    a.btn, button { display: block; width: 100%; text-align: center; text-decoration: none; padding: 10px 14px; border-radius: 8px; border: 0; font-weight: 600; font-size: 14px; cursor: pointer; margin-top: 10px; }
-    a.btn { background: #16a34a; color: #fff; }
-    a.btn.sec { background: #2563eb; }
-    button.ghost { background: #334155; color: #e2e8f0; }
-    input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; margin-top: 12px; }
-    .note { margin-top: 12px; font-size: 12px; color: #94a3b8; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f2f4f8; color: #1f2937; min-height: 100vh; }
+    .topbar { background: #4a73f3; color: #fff; text-align: center; padding: 16px; font-size: 20px; font-weight: 600; }
+    .container { max-width: 440px; margin: 16px auto; padding: 0 14px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    .amount-label { color: #6b7280; font-size: 14px; margin-bottom: 6px; }
+    .amount-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .amount { color: #2b67c4; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .badge { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-paid { background: #d1fae5; color: #065f46; }
+    .badge-failed { background: #fee2e2; color: #991b1b; }
+    .order-id { color: #4b5563; font-size: 13px; word-break: break-all; }
+    .method-title { color: #6b7280; font-size: 15px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .upi-btn {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+      padding: 14px 12px; color: #111827; font-weight: 600; font-size: 15px; cursor: pointer;
+    }
+    .upi-btn:active { transform: scale(0.98); border-color: #4a73f3; }
+    .divider { border: none; border-top: 2px dashed #fda4af; margin: 18px 0 12px; }
+    .divider-blue { border: none; border-top: 2px dashed #93c5fd; margin-top: 12px; }
+    .notes { color: #dc2626; font-size: 13.5px; font-style: italic; line-height: 1.6; padding-left: 16px; }
+    .status-banner { display: ${isPaid ? "block" : "none"}; text-align: center; padding: 24px 16px; }
+    .poll-note { text-align: center; font-size: 12px; color: #6b7280; margin-top: 12px; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>${MERCHANT_DISPLAY_NAME}</h1>
-    <div style="font-size:13px;color:#94a3b8;">${order.note}</div>
-    <div class="amt">₹${Number(order.amount || 0).toFixed(2)}</div>
+  <div class="topbar">Payment</div>
+  <div class="container">
+    <div class="card">
+      <div class="amount-label">Amount Payable</div>
+      <div class="amount-row">
+        <div class="amount">₹ ${amountStr}</div>
+        <span class="badge ${badgeClass}" id="statusBadge">${statusUpper}</span>
+      </div>
+      <div class="order-id">Order ID: ${order.order_id}</div>
+    </div>
 
-    <div class="row"><span>Order ID</span><span class="mono">${order.order_id}</span></div>
-    <div class="row"><span>Status</span><strong id="stText">${order.status}</strong></div>
-    ${order.upi_vpa ? `<div class="row"><span>UPI ID</span><span class="mono">${order.upi_vpa}</span></div>` : ""}
+    <div class="card" id="methodsCard" style="display:${isPaid ? "none" : "block"};">
+      <div class="method-title">Choose a payment method to pay</div>
+      <div class="grid">
+        <button class="upi-btn" type="button" onclick="openUpi('paytm')"><span style="color:#002e6e;">Paytm</span><span>&gt;</span></button>
+        <button class="upi-btn" type="button" onclick="openUpi('phonepe')"><span style="color:#5f259f;">PhonePe</span><span>&gt;</span></button>
+        <button class="upi-btn" type="button" onclick="openUpi('gpay')"><span style="color:#1a73e8;">G Pay</span><span>&gt;</span></button>
+        <button class="upi-btn" type="button" onclick="openUpi('other')"><span>Any UPI</span><span>&gt;</span></button>
+      </div>
+      <hr class="divider" />
+      <ol class="notes">
+        <li>Please make sure you have installed the app</li>
+        <li>Don't pay for the same link repeatedly</li>
+      </ol>
+      <hr class="divider-blue" />
+      <div class="poll-note" id="pollNote">Waiting for payment confirmation...</div>
+    </div>
 
-    ${qrSrc ? `<div class="qr-box"><img src="${qrSrc}" alt="Payment QR" /></div>` : ""}
-
-    ${upiLink ? `<a class="btn" href="${upiLink}">Pay via UPI App</a>` : ""}
-    ${order.external_payment_url ? `<a class="btn sec" href="${order.external_payment_url}" target="_blank" rel="noopener">Open Provider Payment Link</a>` : ""}
-
-    <input id="utrInput" type="text" placeholder="Optional: Enter 12-digit UTR after paying" value="${order.submitted_utr || ""}" />
-    <button class="ghost" id="utrBtn" type="button">Submit UTR</button>
-    <div id="utrMsg" class="note"></div>
-
-    ${order.fallback_reason ? `<div class="note">Note: ${order.fallback_reason}</div>` : ""}
-    <div class="note">Support: ${SUPPORT_EMAIL}</div>
+    <div class="card status-banner" id="paidCard">
+      <h2 style="color:#059669; margin-bottom:6px;">Payment Confirmed</h2>
+      <p id="paidDetails" style="color:#6b7280; font-size:14px;">${order.utr ? `UTR: ${order.utr}` : "Your payment has been received successfully."}</p>
+    </div>
   </div>
 
   <script>
-    const oid = ${JSON.stringify(order.order_id)};
-    document.getElementById("utrBtn")?.addEventListener("click", async () => {
-      const utr = document.getElementById("utrInput").value.trim();
-      const res = await fetch("/api/orders/" + encodeURIComponent(oid) + "/utr", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ utr })
-      });
-      const data = await res.json();
-      document.getElementById("utrMsg").textContent = data.ok ? "UTR saved." : (data.error || "Could not save UTR");
-    });
+    const orderId = ${JSON.stringify(order.order_id)};
+    const urls = {
+      paytm: ${JSON.stringify(paytmHref)},
+      phonepe: ${JSON.stringify(phonepeHref)},
+      gpay: ${JSON.stringify(gpayHref)},
+      other: ${JSON.stringify(otherHref)}
+    };
 
-    setInterval(async () => {
+    function openUpi(app) {
+      const target = urls[app] || urls.other;
+      if (target) window.location.href = target;
+    }
+
+    let pollTimer = null;
+    async function checkStatus() {
       try {
-        const r = await fetch("/api/h2h/order/" + encodeURIComponent(oid), { cache: "no-store" });
-        const d = await r.json();
-        if (d?.ok || d?.code === 200) {
-          const st = d.data?.status;
-          if (st) document.getElementById("stText").textContent = st;
+        const res = await fetch("/api/h2h/order/" + encodeURIComponent(orderId), { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const st = String(data?.data?.status || "").toUpperCase();
+        const badge = document.getElementById("statusBadge");
+
+        if (st === "PAID" || st === "SUCCESS") {
+          clearInterval(pollTimer);
+          badge.textContent = "PAID";
+          badge.className = "badge badge-paid";
+          document.getElementById("methodsCard").style.display = "none";
+          document.getElementById("paidCard").style.display = "block";
+          if (data.data.utr) {
+            document.getElementById("paidDetails").textContent = "UTR: " + data.data.utr;
+          }
+        } else if (st === "FAILED" || st === "EXPIRED") {
+          clearInterval(pollTimer);
+          badge.textContent = st;
+          badge.className = "badge badge-failed";
+          document.getElementById("pollNote").textContent = "Payment " + st.toLowerCase() + ".";
         }
       } catch (_) {}
-    }, 4000);
+    }
+
+    if (!${isPaid}) {
+      pollTimer = setInterval(checkStatus, 3000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") checkStatus();
+      });
+      checkStatus();
+    }
   </script>
 </body>
 </html>`);
