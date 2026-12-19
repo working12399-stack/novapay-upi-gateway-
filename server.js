@@ -16,9 +16,7 @@ app.use((req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-const DEFAULT_DATABASE_URL =
-  "postgresql://neondb_owner:npg_8gIDALWPGs5u@ep-icy-smoke-bdkx239c-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
-const DATABASE_URL = (process.env.DATABASE_URL || DEFAULT_DATABASE_URL).trim();
+const DATABASE_URL = (process.env.DATABASE_URL || "").trim();
 const USE_PG = Boolean(DATABASE_URL);
 
 const pool = USE_PG
@@ -31,21 +29,9 @@ const pool = USE_PG
 const UWINPAY_MERCHANT_CODE_DEFAULT = "900851";
 const UWINPAY_BASE_URL_DEFAULT = "https://in-v2.uwinpay.com";
 
-const UWINPAY_PUBLIC_KEY_DEFAULT =
-  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApB7/WgB6K4OQWkU3xitlGRNyGwTDpyJzk4hhQ/pyiki3mY8a5JFLLEYYBQrSC/OFK78V4YegDw4JWW8Gg7m5s5kpBo3HgPnh8Pen7BgMeB54APniz1L16Q9WRkpGmlx57mWtBRRkmX1Nuu/DewgDHsZ9MSps0I2jwthEKcerBpEYgvnom3hbh6Px2ANEfRePmp6qK5fDQ2OlE1JitDq02B7S9WDpw8qg9hx2fbMGlQvV1X3CLVAiqxOyA6rguwEONDLRph2Rmo0yswhDo7iE+yf/1MRrwLqhQX9f1t9sVyY41UTBLPsHYLgCiuHaV/T/B9KrZvgioAiVMNE2Ho7e9wIDAQAB";
-
-const UWINPAY_PRIVATE_KEY_DEFAULT =
-  "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCkHv9aAHorg5BaRTfGK2UZE3IbBMOnInOTiGFD+nKKSLeZjxrkkUssRhgFCtIL84UrvxXhh6APDglZbwaDubmzmSkGjceA+eHw96fsGAx4HngA+eLPUvXpD1ZGSkaaXHnuZa0FFGSZfU2678N7CAMexn0xKmzQjaPC2EQpx6sGkRiC+eibeFuHo/HYA0R9F4+anqorl8NDY6UTUmK0OrTYHtL1YOnDyqD2HHZ9swaVC9XVfcItUCKrE7IDquC7AQ40MtGmHZGajTKzCEOjuIT7J//UxGvAuqFBf1/W32xXJjjVRMEs+wdguAKK4dpX9P8H0qtm+CKgCJUw0TYejt73AgMBAAECggEAAXR45Q5eBua6r+IvNWWLFubSOyUWqvOmPKeX3SdqPomYfxcCsQYMuY7BhcHrzMlS4+lkw0QViiygrpdKYn6SA+KWt4UoQJ92flFjvrcT3Ti/7ZpJhXcB0Rgetq7P42xwdEmYeBQPNEElIEQh4oRWqr4tu/LZVhv7WK3cJNatUHiTMGj65oKp+8ItPWGowr2xANcXzeJA0A9aQwggUqMsv13lbkwWVDprndGEoeU6TcJ6jtby18pG8vZkeopvajejP7dfpD4aRYpoky/gJKWt2Dw5aTkFyecBXgJ9slRGAmVt8z132aRydspxpfZr9bNq5nhjo5rp64OLQ9cn6cIqoQKBgQDX3rKVwocpvmAVUHQWGTUZzIIOC8jKtjI5hhQ6gby1EA15R8biYsszexwDccXtRmTpuz/HAQl6jICVDsmJlJ1xDBp0uRIH/38xKsrgjWXZ2JyKHBkAEEqtPKh2qRcAv6YHU8kKSG9BiOljwBsuwf+YnaNpi4dOKJ6aAVg524L0JwKBgQDCoY9yy+peGkS+Uknw97vMX3lL8RPXXflR05IovfMIy7/swoXszYAoMq5LpjRkN9XtuYXxJ2BT2wJlP2IFWQmFpdaNkC/h4wRC7A/bli5SKuLbv4dI6c8CHLIHOF72iFOJxnnpg+tXJIP2S9jFFnQInLpx4yDYrysR7aKDIRVwsQKBgQCbehgh6QO0uxs0/sc9i1ZFiJg7SZ2K8wLlj35OTVb/CdrKeTnzn7g/EfIxQOaPaN4Rwf3DdSnAjCWoNghOAS4MV+1OGGW2QPz5CpsodG7hIjRM/MO82f8PGtsy68JXlbEdIelwcI9BIj0GzTxGxw8yeodR417GmlbxEPrcYQ/GjQKBgB7OPYs49VaBp+HL2oI2Y9YcQnGfrblH2X93Eko6jm4U+cK6o0Hw4Nj79JRqsR4vrD+dPrMFvXxoTL/DwXsBNb2emw/7A2koanNBM91Yruo4eYG4lewXfbli21bDOFyjBT3oWUF5rNU1JWHlbWD8hc8bJ3OBNKC3UQTcbP1+TgtxAoGALIns6FY/xZ0Vi+1o9sB7/WW7vwese4wt9aVT9d7Yom07MjosqK8tgsOzBm6/kXY2oPSFA6P7GxTdpjK2o5K9A8x8FB0/Nv5UTVZkp9lwwxCHai53vheed84+STvDt0aXMrLzdX0/17aLuga1Kk7KhacrEff3Bmqp/glUe3gi4Fg=";
-
-const WEBHOOK_SECRET = (
-  process.env.WEBHOOK_SECRET || "48811fcf2ef32dfdc79224cbe9ee4735"
-).trim();
-const UWINPAY_PRIVATE_KEY_RAW = (
-  process.env.UWINPAY_PRIVATE_KEY || UWINPAY_PRIVATE_KEY_DEFAULT
-).trim();
-const UWINPAY_PUBLIC_KEY_RAW = (
-  process.env.UWINPAY_PUBLIC_KEY || UWINPAY_PUBLIC_KEY_DEFAULT
-).trim();
+const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
+const UWINPAY_PRIVATE_KEY_RAW = (process.env.UWINPAY_PRIVATE_KEY || "").trim();
+const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
 
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "Payment").trim();
 const DEFAULT_UPI_ID = (process.env.DEFAULT_UPI_ID || "novopay@upi").trim();
@@ -762,6 +748,7 @@ async function dispatchPayoutWebhook(payout) {
 
   const webhookPayload = {
     event: "payout.status",
+    merchant_id: String(payout.merchant_id || "MERCH_DEFAULT").trim(),
     payout_id: payout.payout_id,
     external_order_no: payout.external_order_no || "",
     merchant_order_no: payout.merchant_order_no,
