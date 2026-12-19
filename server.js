@@ -81,21 +81,70 @@ const ALLOW_UWINPAY_FALLBACK =
 const ENFORCE_UWINPAY_CALLBACK_SIG =
   String(process.env.ENFORCE_UWINPAY_CALLBACK_SIG || "false").trim().toLowerCase() === "true";
 
-function normalizePem(keyStr, type) {
-  if (!keyStr || keyStr.startsWith("PASTE_")) return "";
+function normalizePem(keyStr, kind) {
+  if (!keyStr || keyStr.startsWith("PASTE_")) {
+    return { pem: "", error: "missing" };
+  }
+
+  const hasPkcs1Private = /-----BEGIN RSA PRIVATE KEY-----/.test(keyStr);
+  const hasPkcs8Private = /-----BEGIN PRIVATE KEY-----/.test(keyStr);
+  const hasPkcs1Public = /-----BEGIN RSA PUBLIC KEY-----/.test(keyStr);
+  const hasSpkiPublic = /-----BEGIN PUBLIC KEY-----/.test(keyStr);
+
   const cleaned = keyStr
     .replace(/-----BEGIN (RSA )?(PRIVATE|PUBLIC) KEY-----/g, "")
     .replace(/-----END (RSA )?(PRIVATE|PUBLIC) KEY-----/g, "")
     .replace(/\\n/g, "")
     .replace(/\s+/g, "")
     .trim();
-  if (!cleaned) return "";
+
+  if (!cleaned) {
+    return { pem: "", error: "empty_after_strip" };
+  }
+
   const wrapped = cleaned.match(/.{1,64}/g)?.join("\n") || cleaned;
-  return `-----BEGIN ${type}-----\n${wrapped}\n-----END ${type}-----`;
+  const candidates =
+    kind === "private"
+      ? [
+          ...(hasPkcs1Private ? [`-----BEGIN RSA PRIVATE KEY-----\n${wrapped}\n-----END RSA PRIVATE KEY-----`] : []),
+          ...(hasPkcs8Private ? [`-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----`] : []),
+          `-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----`,
+          `-----BEGIN RSA PRIVATE KEY-----\n${wrapped}\n-----END RSA PRIVATE KEY-----`
+        ]
+      : [
+          ...(hasSpkiPublic ? [`-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`] : []),
+          ...(hasPkcs1Public ? [`-----BEGIN RSA PUBLIC KEY-----\n${wrapped}\n-----END RSA PUBLIC KEY-----`] : []),
+          `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`,
+          `-----BEGIN RSA PUBLIC KEY-----\n${wrapped}\n-----END RSA PUBLIC KEY-----`
+        ];
+
+  let lastErr = "invalid_pem";
+  for (const pem of [...new Set(candidates)]) {
+    try {
+      if (kind === "private") {
+        crypto.createPrivateKey({ key: pem, format: "pem" });
+      } else {
+        crypto.createPublicKey({ key: pem, format: "pem" });
+      }
+      return { pem, error: "" };
+    } catch (err) {
+      lastErr = err.message || "invalid_pem";
+    }
+  }
+  return { pem: "", error: lastErr };
 }
 
-const UWINPAY_PRIVATE_KEY = normalizePem(UWINPAY_PRIVATE_KEY_RAW, "PRIVATE KEY");
-const UWINPAY_PUBLIC_KEY = normalizePem(UWINPAY_PUBLIC_KEY_RAW, "PUBLIC KEY");
+const privateKeyResult = normalizePem(UWINPAY_PRIVATE_KEY_RAW, "private");
+const publicKeyResult = normalizePem(UWINPAY_PUBLIC_KEY_RAW, "public");
+const UWINPAY_PRIVATE_KEY = privateKeyResult.pem;
+const UWINPAY_PUBLIC_KEY = publicKeyResult.pem;
+
+if (UWINPAY_PRIVATE_KEY_RAW && !UWINPAY_PRIVATE_KEY) {
+  console.warn("UWINPAY_PRIVATE_KEY failed PEM validation:", privateKeyResult.error);
+}
+if (UWINPAY_PUBLIC_KEY_RAW && !UWINPAY_PUBLIC_KEY) {
+  console.warn("UWINPAY_PUBLIC_KEY failed PEM validation:", publicKeyResult.error);
+}
 
 function normalizeIpv4(rawIp) {
   const cleaned = String(rawIp || "")
@@ -688,7 +737,9 @@ async function queryUwinpayPayout(payout) {
 
 async function queryUwinpayBalance() {
   if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
-    throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY");
+    throw new Error(
+      `Missing UWINPAY_MERCHANT_CODE or valid UWINPAY_PRIVATE_KEY (${privateKeyResult.error || "invalid"})`
+    );
   }
   const requestUrl = resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH);
   const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE };
@@ -703,10 +754,19 @@ async function queryUwinpayBalance() {
     },
     8000
   );
-  const json = await resp.json().catch(() => ({}));
+  const rawText = await resp.text();
+  let json = {};
+  try {
+    json = rawText ? JSON.parse(rawText) : {};
+  } catch (_) {
+    throw new Error(`UwinPay balance non-JSON (HTTP ${resp.status}): ${rawText.slice(0, 200)}`);
+  }
+
   const codeNum = json?.code !== undefined ? Number(json.code) : undefined;
   if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !json?.data) {
-    throw new Error(json?.message || json?.msg || "Failed to query UwinPay balance");
+    throw new Error(
+      `UwinPay balance failed (HTTP ${resp.status}, code ${json?.code}): ${json?.message || json?.msg || rawText.slice(0, 200)}`
+    );
   }
   return json.data;
 }
@@ -919,6 +979,7 @@ app.get("/api/debug/outbound-ip", async (_req, res) => {
 app.get("/api/debug/uwinpay-config", (_req, res) => {
   res.json({
     storageEngine: USE_PG ? "postgresql" : "json_file",
+    databaseUrlConfigured: USE_PG,
     uwinpayBaseUrl: UWINPAY_BASE_URL,
     uwinpayPayinPath: UWINPAY_PAYIN_PATH,
     uwinpayQueryPath: UWINPAY_QUERY_PATH,
@@ -931,7 +992,11 @@ app.get("/api/debug/uwinpay-config", (_req, res) => {
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
     enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
     hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
-    hasPublicKey: Boolean(UWINPAY_PUBLIC_KEY)
+    hasPublicKey: Boolean(UWINPAY_PUBLIC_KEY),
+    rawPrivateKeyLength: UWINPAY_PRIVATE_KEY_RAW.length,
+    rawPublicKeyLength: UWINPAY_PUBLIC_KEY_RAW.length,
+    privateKeyError: privateKeyResult.error || null,
+    publicKeyError: publicKeyResult.error || null
   });
 });
 
