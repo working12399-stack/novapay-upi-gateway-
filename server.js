@@ -81,6 +81,15 @@ const ALLOW_UWINPAY_FALLBACK =
 const ENFORCE_UWINPAY_CALLBACK_SIG =
   String(process.env.ENFORCE_UWINPAY_CALLBACK_SIG || "false").trim().toLowerCase() === "true";
 
+function escapeHtmlAttr(val) {
+  return String(val || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function normalizePem(keyStr, kind) {
   if (!keyStr || keyStr.startsWith("PASTE_")) {
     return { pem: "", error: "missing" };
@@ -896,6 +905,7 @@ async function createOrderRecord({
     } catch (err) {
       uwinpayDebug = err?.debug || { errorMessage: err.message };
       fallbackReason = err.message || "UwinPay unavailable";
+      console.error("UWINPAY_PAYIN_DEBUG", orderId, JSON.stringify(uwinpayDebug));
       if (!ALLOW_UWINPAY_FALLBACK) {
         err.debug = uwinpayDebug;
         throw err;
@@ -1286,7 +1296,7 @@ app.get("/pay", async (req, res) => {
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Order Not Found</title></head>
 <body style="font-family:system-ui,sans-serif;background:#f2f4f8;color:#1f2937;padding:24px;">
   <h2>Order Not Found</h2>
-  <p style="color:#6b7280;">No order found for ID: <code>${orderId || "(missing)"}</code></p>
+  <p style="color:#6b7280;">No order found for ID: <code>${escapeHtmlAttr(orderId || "(missing)")}</code></p>
 </body>
 </html>`);
   }
@@ -1311,6 +1321,10 @@ app.get("/pay", async (req, res) => {
   const gpayHref = order.gpay_url || `tez://upi/pay?${upiQuery}`;
   const otherHref = order.external_upi_intent || `upi://pay?${upiQuery}`;
 
+  const externalPaymentUrl = String(order.external_payment_url || "").trim();
+  const isHttpCheckout = /^https?:\/\//i.test(externalPaymentUrl);
+  const safeExternalUrl = escapeHtmlAttr(externalPaymentUrl);
+
   const statusUpper = String(order.status || "PENDING").toUpperCase();
   const isPaid = statusUpper === "PAID" || statusUpper === "SUCCESS";
   const badgeClass = isPaid
@@ -1318,6 +1332,42 @@ app.get("/pay", async (req, res) => {
     : statusUpper === "FAILED" || statusUpper === "EXPIRED"
       ? "badge-failed"
       : "badge-pending";
+
+  const paymentBodyHtml = isHttpCheckout
+    ? `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+        <div class="method-title" style="margin:0;">Complete payment below</div>
+        <a href="${safeExternalUrl}" target="_blank" rel="noopener noreferrer"
+           style="font-size:12px;color:#4a73f3;text-decoration:none;font-weight:600;">
+          Open full tab
+        </a>
+      </div>
+      <iframe
+        id="payFrame"
+        src="${safeExternalUrl}"
+        style="width:100%;height:540px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;"
+        allow="payment *"
+        referrerpolicy="no-referrer-when-downgrade"
+      ></iframe>
+      <div id="frameFallback" style="display:none;margin-top:12px;text-align:center;">
+        <p style="font-size:13px;color:#6b7280;margin-bottom:10px;">
+          This payment page blocks embedded frames.
+        </p>
+        <a href="${safeExternalUrl}" target="_blank" rel="noopener noreferrer"
+           style="display:inline-block;background:#4a73f3;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:600;">
+          Continue to Payment
+        </a>
+      </div>
+    `
+    : `
+      <div class="method-title">Choose a payment method to pay</div>
+      <div class="grid">
+        <button class="upi-btn" type="button" onclick="openUpi('paytm')"><span style="color:#002e6e;">Paytm</span><span>&gt;</span></button>
+        <button class="upi-btn" type="button" onclick="openUpi('phonepe')"><span style="color:#5f259f;">PhonePe</span><span>&gt;</span></button>
+        <button class="upi-btn" type="button" onclick="openUpi('gpay')"><span style="color:#1a73e8;">G Pay</span><span>&gt;</span></button>
+        <button class="upi-btn" type="button" onclick="openUpi('other')"><span>Any UPI</span><span>&gt;</span></button>
+      </div>
+    `;
 
   return res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
@@ -1363,17 +1413,11 @@ app.get("/pay", async (req, res) => {
         <div class="amount">₹ ${amountStr}</div>
         <span class="badge ${badgeClass}" id="statusBadge">${statusUpper}</span>
       </div>
-      <div class="order-id">Order ID: ${order.order_id}</div>
+      <div class="order-id">Order ID: ${escapeHtmlAttr(order.order_id)}</div>
     </div>
 
     <div class="card" id="methodsCard" style="display:${isPaid ? "none" : "block"};">
-      <div class="method-title">Choose a payment method to pay</div>
-      <div class="grid">
-        <button class="upi-btn" type="button" onclick="openUpi('paytm')"><span style="color:#002e6e;">Paytm</span><span>&gt;</span></button>
-        <button class="upi-btn" type="button" onclick="openUpi('phonepe')"><span style="color:#5f259f;">PhonePe</span><span>&gt;</span></button>
-        <button class="upi-btn" type="button" onclick="openUpi('gpay')"><span style="color:#1a73e8;">G Pay</span><span>&gt;</span></button>
-        <button class="upi-btn" type="button" onclick="openUpi('other')"><span>Any UPI</span><span>&gt;</span></button>
-      </div>
+      ${paymentBodyHtml}
       <hr class="divider" />
       <ol class="notes">
         <li>Please make sure you have installed the app</li>
@@ -1385,7 +1429,7 @@ app.get("/pay", async (req, res) => {
 
     <div class="card status-banner" id="paidCard">
       <h2 style="color:#059669; margin-bottom:6px;">Payment Confirmed</h2>
-      <p id="paidDetails" style="color:#6b7280; font-size:14px;">${order.utr ? `UTR: ${order.utr}` : "Your payment has been received successfully."}</p>
+      <p id="paidDetails" style="color:#6b7280; font-size:14px;">${escapeHtmlAttr(order.utr ? `UTR: ${order.utr}` : "Your payment has been received successfully.")}</p>
     </div>
   </div>
 
@@ -1401,6 +1445,18 @@ app.get("/pay", async (req, res) => {
     function openUpi(app) {
       const target = urls[app] || urls.other;
       if (target) window.location.href = target;
+    }
+
+    const payFrame = document.getElementById("payFrame");
+    if (payFrame) {
+      let loaded = false;
+      payFrame.addEventListener("load", () => { loaded = true; });
+      setTimeout(() => {
+        if (!loaded) {
+          const fb = document.getElementById("frameFallback");
+          if (fb) fb.style.display = "block";
+        }
+      }, 4000);
     }
 
     let pollTimer = null;
