@@ -28,25 +28,27 @@ const pool = USE_PG
     })
   : null;
 
-const PRODUCTION_UWINPAY_PRIVATE_KEY =
-  "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDap0dDJaQu/nCMEzwMmK9m8tI1hKlrY2lO/d7LDl5gwU82g9uYcj31qDrHenVuXonOCj+FZfKiviqpe4eaeKg387vqtWGzQCq3Zf9/iEQfvRbVIwpEhXYU2uiZqyOqayafBclTFwYG0Vj/PpD6Ifw6kW6jRvQNrtwMhatikFTSSFe+Fu9+et6vRiqV8UJ9x1YH4i9sxopNrhGOmdoFGSHhDHRGoplzY8BI6K8jfhaA7NdKZxuUTVkoiihNuTpF6GOb5RMacz6sg+FrSPz9A0a7QVxjlHqfKUBQ3VOXBOd3W+gdOJarp6VMFnQzMWLtnZ8A761kqHgmUFo3itEcOR7tAgMBAAECggEAAVCEIyk0xXuOHal38PNyCoJnNR8pDZY5adoo3rulYZuH6GH+jfoR2Uo7oDtiPVmgJnb1Ts4AGW5fP0mY1Rrol/2FIbIZdkRqfVPFp3SgRDiUzI87XpIW1aVDRLk8q6edQdN9FFzNEnlruY0cvgQ6SffZ3G1uxi5I8GJVV3BasjDuTarte4K7ssOA4GJGG2c/7Y/s4NfDppyOOoQg8CVKldSyEPOpRPPCSD1OTwSpB8kC4aUbcyzEODsuov5toVAliGiemoWQPEHKUKiL3q5KkCy0AZWgYHfJ8vYXjZPGjCO+e14r8ci6ff/iFsOa++GODtlYBjET3e5fmytqBxoDAQKBgQDnTS1HiTvxk8Ytu9eQKFG2scUF9p94NRqd1R+wITzntP9lq1OeSuINDWVd8gChFq57c0TlH8X3GIJesEdYzPfLdOWmAwDnhKe3VpXtttU6vUj39AIyWRi1GNQz6TQff5EippkOO5EauoTqE00gYqOfI9Cjx/+1FKpHn2Q2dqvLzQKBgQDyAFtDnL19rY/QvhBH/DZhu5HUftThxUY8cxKPEn4wWLN1fuWUGYtLRi0xy4AGqzDuQbMLY36uFZ32+52odnxjz9UvRh6uVqAEGqMfXsP6y8RLjv92/nwhePvLbUb0NK3HVwK9vut6gG5lUXiQ2JiTvlJzLC/fAJlg3FxnoaC/oQKBgQCK3lAoGeGuaY1bWeLS/xIIQPTMXsRhlGh1iEZtJZd+ebG4pcMfT1Ami/tnCuuLy6VYIt2jPo9JiiKDnQxI6U6AjZ9vK3B4j7FuJoL/ZHzitlA/5fUHq2xlFhIZVJLhsmI9zo4n+GVnCcLREmOE5RPdcNBL9MC2REDznWO6O0drpQKBgQCYKwM4A4HfWdhZgHmKWhvz3la3UD0Z7crZTd44mn9AdTX6xp0jP+Cnp2vZqMVK7DArUKJ9ocVRP4SBffvHpyFWPaQmQqgeJZgenIU/v33p4GEAxdz6/NAe2A0z//WirtEqzBqMJ1W4RLOl/9GY+qkOFZmQlBNR3PWUw1tTSn1ioQKBgEj4lgyqm28NGzunn/DwGwQs1d7zL6K7+2ir0DraOXt7wrf9uy6p8Qg5K98umoQm5u+5P8hC+NBhf7rE0+YtALTfX+Kb6pk7X19qQrJ5iGTv+8LFJ2E/r8Q5kBJMdUcLlkdA/HJm7s0qSrKQT3VYDB4Tgxgr9me2LDjtKlfNjZ9z";
+const UWINPAY_MERCHANT_CODE_DEFAULT = "900851";
+const UWINPAY_BASE_URL_DEFAULT = "https://in-v2.uwinpay.com";
 
-const PRODUCTION_UWINPAY_PUBLIC_KEY =
-  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2qdHQyWkLv5wjBM8DJivZvLSNYSpa2NpTv3eyw5eYMFPNoPbmHI99ag6x3p1bl6Jzgo/hWXyor4qqXuHmnioN/O76rVhs0Aqt2X/f4hEH70W1SMKRIV2FNromasjqmsmnwXJUxcGBtFY/z6Q+iH8OpFuo0b0Da7cDIWrYpBU0khXvhbvfnrer0YqlfFCfcdWB+IvbMaKTa4RjpnaBRkh4Qx0RqKZc2PASOivI34WgOzXSmcblE1ZKIooTbk6Rehjm+UTGnM+rIPha0j8/QNGu0FcY5R6nylAUN1TlwTnd1voHTiWq6elTBZ0MzFi7Z2fAO+tZKh4JlBaN4rRHDke7QIDAQAB";
+const UWINPAY_PUBLIC_KEY_DEFAULT =
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApB7/WgB6K4OQWkU3xitlGRNyGwTDpyJzk4hhQ/pyiki3mY8a5JFLLEYYBQrSC/OFK78V4YegDw4JWW8Gg7m5s5kpBo3HgPnh8Pen7BgMeB54APniz1L16Q9WRkpGmlx57mWtBRRkmX1Nuu/DewgDHsZ9MSps0I2jwthEKcerBpEYgvnom3hbh6Px2ANEfRePmp6qK5fDQ2OlE1JitDq02B7S9WDpw8qg9hx2fbMGlQvV1X3CLVAiqxOyA6rguwEONDLRph2Rmo0yswhDo7iE+yf/1MRrwLqhQX9f1t9sVyY41UTBLPsHYLgCiuHaV/T/B9KrZvgioAiVMNE2Ho7e9wIDAQAB";
+
+const UWINPAY_PRIVATE_KEY_DEFAULT =
+  "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCkHv9aAHorg5BaRTfGK2UZE3IbBMOnInOTiGFD+nKKSLeZjxrkkUssRhgFCtIL84UrvxXhh6APDglZbwaDubmzmSkGjceA+eHw96fsGAx4HngA+eLPUvXpD1ZGSkaaXHnuZa0FFGSZfU2678N7CAMexn0xKmzQjaPC2EQpx6sGkRiC+eibeFuHo/HYA0R9F4+anqorl8NDY6UTUmK0OrTYHtL1YOnDyqD2HHZ9swaVC9XVfcItUCKrE7IDquC7AQ40MtGmHZGajTKzCEOjuIT7J//UxGvAuqFBf1/W32xXJjjVRMEs+wdguAKK4dpX9P8H0qtm+CKgCJUw0TYejt73AgMBAAECggEAAXR45Q5eBua6r+IvNWWLFubSOyUWqvOmPKeX3SdqPomYfxcCsQYMuY7BhcHrzMlS4+lkw0QViiygrpdKYn6SA+KWt4UoQJ92flFjvrcT3Ti/7ZpJhXcB0Rgetq7P42xwdEmYeBQPNEElIEQh4oRWqr4tu/LZVhv7WK3cJNatUHiTMGj65oKp+8ItPWGowr2xANcXzeJA0A9aQwggUqMsv13lbkwWVDprndGEoeU6TcJ6jtby18pG8vZkeopvajejP7dfpD4aRYpoky/gJKWt2Dw5aTkFyecBXgJ9slRGAmVt8z132aRydspxpfZr9bNq5nhjo5rp64OLQ9cn6cIqoQKBgQDX3rKVwocpvmAVUHQWGTUZzIIOC8jKtjI5hhQ6gby1EA15R8biYsszexwDccXtRmTpuz/HAQl6jICVDsmJlJ1xDBp0uRIH/38xKsrgjWXZ2JyKHBkAEEqtPKh2qRcAv6YHU8kKSG9BiOljwBsuwf+YnaNpi4dOKJ6aAVg524L0JwKBgQDCoY9yy+peGkS+Uknw97vMX3lL8RPXXflR05IovfMIy7/swoXszYAoMq5LpjRkN9XtuYXxJ2BT2wJlP2IFWQmFpdaNkC/h4wRC7A/bli5SKuLbv4dI6c8CHLIHOF72iFOJxnnpg+tXJIP2S9jFFnQInLpx4yDYrysR7aKDIRVwsQKBgQCbehgh6QO0uxs0/sc9i1ZFiJg7SZ2K8wLlj35OTVb/CdrKeTnzn7g/EfIxQOaPaN4Rwf3DdSnAjCWoNghOAS4MV+1OGGW2QPz5CpsodG7hIjRM/MO82f8PGtsy68JXlbEdIelwcI9BIj0GzTxGxw8yeodR417GmlbxEPrcYQ/GjQKBgB7OPYs49VaBp+HL2oI2Y9YcQnGfrblH2X93Eko6jm4U+cK6o0Hw4Nj79JRqsR4vrD+dPrMFvXxoTL/DwXsBNb2emw/7A2koanNBM91Yruo4eYG4lewXfbli21bDOFyjBT3oWUF5rNU1JWHlbWD8hc8bJ3OBNKC3UQTcbP1+TgtxAoGALIns6FY/xZ0Vi+1o9sB7/WW7vwese4wt9aVT9d7Yom07MjosqK8tgsOzBm6/kXY2oPSFA6P7GxTdpjK2o5K9A8x8FB0/Nv5UTVZkp9lwwxCHai53vheed84+STvDt0aXMrLzdX0/17aLuga1Kk7KhacrEff3Bmqp/glUe3gi4Fg=";
 
 const WEBHOOK_SECRET = (
   process.env.WEBHOOK_SECRET || "48811fcf2ef32dfdc79224cbe9ee4735"
 ).trim();
 const UWINPAY_PRIVATE_KEY_RAW = (
-  process.env.UWINPAY_PRIVATE_KEY || PRODUCTION_UWINPAY_PRIVATE_KEY
+  process.env.UWINPAY_PRIVATE_KEY || UWINPAY_PRIVATE_KEY_DEFAULT
 ).trim();
 const UWINPAY_PUBLIC_KEY_RAW = (
-  process.env.UWINPAY_PUBLIC_KEY || PRODUCTION_UWINPAY_PUBLIC_KEY
+  process.env.UWINPAY_PUBLIC_KEY || UWINPAY_PUBLIC_KEY_DEFAULT
 ).trim();
 
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "Payment").trim();
 const DEFAULT_UPI_ID = (process.env.DEFAULT_UPI_ID || "novopay@upi").trim();
-const SUPPORT_EMAIL = (process.env.SUPPORT_EMAIL || "support@novopay.local").trim();
 const DEFAULT_GATEWAY_URL = (
   process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
 )
@@ -60,7 +62,7 @@ const DEFAULT_PAYOUT_WEBHOOK_URL = (
 ).trim();
 
 const UWINPAY_BASE_URL = (
-  process.env.UWINPAY_BASE_URL || "https://in-v2.uwinpay.com"
+  process.env.UWINPAY_BASE_URL || UWINPAY_BASE_URL_DEFAULT
 )
   .trim()
   .replace(/\/+$/, "");
@@ -72,7 +74,7 @@ const UWINPAY_PAYOUT_QUERY_PATH = (
 ).trim();
 const UWINPAY_BALANCE_PATH = (process.env.UWINPAY_BALANCE_PATH || "/balance").trim();
 const UWINPAY_MERCHANT_CODE = (
-  process.env.UWINPAY_MERCHANT_CODE || "900851"
+  process.env.UWINPAY_MERCHANT_CODE || UWINPAY_MERCHANT_CODE_DEFAULT
 ).trim();
 const UWINPAY_ACCOUNT_TYPE = (
   process.env.UWINPAY_ACCOUNT_TYPE || "UPI/IFSC"
@@ -89,6 +91,9 @@ const ALLOW_UWINPAY_FALLBACK =
   String(process.env.ALLOW_UWINPAY_FALLBACK).trim() === ""
     ? true
     : String(process.env.ALLOW_UWINPAY_FALLBACK).trim().toLowerCase() === "true";
+
+const ENFORCE_UWINPAY_CALLBACK_SIG =
+  String(process.env.ENFORCE_UWINPAY_CALLBACK_SIG || "false").trim().toLowerCase() === "true";
 
 function normalizePem(keyStr, type) {
   if (!keyStr || keyStr.startsWith("PASTE_")) return "";
@@ -131,20 +136,25 @@ function getWebhookOrigin() {
   }
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function syncOrderStatusFromWebhook(order) {
   if (!order || String(order.status || "").toUpperCase() !== "PENDING") return order;
-
   try {
     const whOrigin = getWebhookOrigin();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-
-    const resp = await fetch(
+    const resp = await fetchWithTimeout(
       `${whOrigin}/api/order-status/${encodeURIComponent(order.order_id)}`,
-      { cache: "no-store", signal: controller.signal }
+      { cache: "no-store" },
+      5000
     );
-    clearTimeout(timer);
-
     if (!resp.ok) return order;
     const data = await resp.json().catch(() => null);
     const whOrder = data?.order;
@@ -158,10 +168,7 @@ async function syncOrderStatusFromWebhook(order) {
       order.status = whStatus;
       await persistOrder(order);
     }
-  } catch (_) {
-    // Ignore transient webhook lookup errors
-  }
-
+  } catch (_) {}
   return order;
 }
 
@@ -182,13 +189,21 @@ function validateBankPayoutInput({ account_number, account_code, amount }) {
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     return { ok: false, error: "Invalid amount (must be greater than 0)" };
   }
-
   return {
     ok: true,
     account_number: cleanAccount,
     account_code: cleanIfsc,
     amount: numericAmount.toFixed(2)
   };
+}
+
+function mapUwinpayPayinStatus(statusVal) {
+  const n = Number(statusVal);
+  const s = String(statusVal || "").toUpperCase();
+  if (n === 2 || ["PAID", "SUCCESS", "SUCCEEDED", "COMPLETED"].includes(s)) return "PAID";
+  if (n === -1 || ["FAILED", "FAIL", "EXPIRED", "CANCELLED"].includes(s)) return "FAILED";
+  if (n === 3 || ["EXCEPTION"].includes(s)) return "EXCEPTION";
+  return "PENDING";
 }
 
 function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
@@ -450,7 +465,7 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
       merchant_id: String(merchantId || "MERCH_DEFAULT"),
       ...(slotId ? { slot_id: String(slotId) } : {})
     });
-    const resp = await fetch(`${origin}/api/payment-options?${qs.toString()}`);
+    const resp = await fetchWithTimeout(`${origin}/api/payment-options?${qs.toString()}`, {}, 4000);
     if (resp.ok) {
       const data = await resp.json();
       if (data?.ok && data.selected) {
@@ -465,7 +480,6 @@ async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
   } catch (err) {
     console.warn("Could not fetch payment option from webhook service:", err.message);
   }
-
   return { slot_id: "FALLBACK", type: "STATIC_UPI", upi_id: "", qr_url: "" };
 }
 
@@ -514,14 +528,17 @@ async function createUwinpayOrder({
     description: String(note || `Order ${orderId}`).slice(0, 64),
     customer_ip: resolvedIp
   };
-
   reqPayload.sign = signUwinpayParams(reqPayload);
 
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
+  const resp = await fetchWithTimeout(
+    requestUrl,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
+    12000
+  );
 
   debugInfo.httpStatus = resp.status;
   const rawText = await resp.text();
@@ -583,11 +600,15 @@ async function queryUwinpayOrder(order) {
   reqPayload.sign = signUwinpayParams(reqPayload);
 
   const requestUrl = resolveUwinpayEndpoint(UWINPAY_QUERY_PATH);
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
+  const resp = await fetchWithTimeout(
+    requestUrl,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
+    8000
+  );
   const data = await resp.json().catch(() => ({}));
   const codeNum = data?.code !== undefined ? Number(data.code) : undefined;
   if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !data?.data) return null;
@@ -615,14 +636,17 @@ async function initiateUwinpayPayout(payout, baseUrl) {
     description: payout.remarks,
     customer_ip: payout.customer_ip
   };
-
   reqPayload.sign = signUwinpayParams(reqPayload);
 
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
+  const resp = await fetchWithTimeout(
+    requestUrl,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
+    12000
+  );
 
   const rawText = await resp.text();
   let parsed = {};
@@ -661,11 +685,15 @@ async function queryUwinpayPayout(payout) {
   };
   reqPayload.sign = signUwinpayParams(reqPayload);
 
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
+  const resp = await fetchWithTimeout(
+    requestUrl,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
+    8000
+  );
   const json = await resp.json().catch(() => ({}));
   const codeNum = json?.code !== undefined ? Number(json.code) : undefined;
   if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !json?.data) return null;
@@ -680,11 +708,15 @@ async function queryUwinpayBalance() {
   const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE };
   reqPayload.sign = signUwinpayParams(reqPayload);
 
-  const resp = await fetch(requestUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(reqPayload)
-  });
+  const resp = await fetchWithTimeout(
+    requestUrl,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
+    8000
+  );
   const json = await resp.json().catch(() => ({}));
   const codeNum = json?.code !== undefined ? Number(json.code) : undefined;
   if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !json?.data) {
@@ -708,11 +740,15 @@ async function dispatchWebhook(order) {
   if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
 
   try {
-    const resp = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(webhookPayload)
-    });
+    const resp = await fetchWithTimeout(
+      targetUrl,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(webhookPayload)
+      },
+      8000
+    );
     const text = await resp.text();
     return { sent: true, status: resp.status, body: text };
   } catch (err) {
@@ -743,11 +779,15 @@ async function dispatchPayoutWebhook(payout) {
   if (WEBHOOK_SECRET) webhookPayload.sign = signHmacPayload(webhookPayload, WEBHOOK_SECRET);
 
   try {
-    const resp = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(webhookPayload)
-    });
+    const resp = await fetchWithTimeout(
+      targetUrl,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(webhookPayload)
+      },
+      8000
+    );
     const text = await resp.text();
     return { sent: true, status: resp.status, body: text };
   } catch (err) {
@@ -788,7 +828,7 @@ async function createOrderRecord({
   const amountStr = numericAmount.toFixed(2);
 
   const shouldUseUwinpay =
-    EXTERNAL_REDIRECT_DIRECT || Boolean(UWINPAY_MERCHANT_CODE || UWINPAY_PRIVATE_KEY);
+    EXTERNAL_REDIRECT_DIRECT || Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY);
 
   let ext = null;
   let uwinpayDebug = null;
@@ -851,6 +891,7 @@ async function createOrderRecord({
     status: "PENDING",
     utr: "",
     submitted_utr: "",
+    paid_webhook_dispatched: false,
     uwinpay_debug: uwinpayDebug
   };
 
@@ -864,14 +905,13 @@ app.get("/health", (req, res) => {
     storageEngine: USE_PG ? "postgresql" : "json_file",
     hasSecret: Boolean(WEBHOOK_SECRET),
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
+    enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
     uwinpayBaseUrl: UWINPAY_BASE_URL,
     uwinpayPayinPath: UWINPAY_PAYIN_PATH,
     uwinpayPayoutPath: UWINPAY_PAYOUT_PATH,
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
-    ordersFile: DATA_FILE,
-    payoutsFile: PAYOUTS_FILE,
     gatewayUrl: getRequestBaseUrl(req),
     webhookUrl: DEFAULT_WEBHOOK_URL,
     ordersCount: orders.size,
@@ -881,7 +921,7 @@ app.get("/health", (req, res) => {
 
 app.get("/api/debug/outbound-ip", async (_req, res) => {
   try {
-    const r = await fetch("https://api.ipify.org?format=json");
+    const r = await fetchWithTimeout("https://api.ipify.org?format=json", {}, 6000);
     const data = await r.json();
     res.json(data);
   } catch (err) {
@@ -900,12 +940,11 @@ app.get("/api/debug/uwinpay-config", (_req, res) => {
     uwinpayBalanceEndpoint: resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH),
     uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
     uwinpayAccountType: UWINPAY_ACCOUNT_TYPE,
-    ordersFile: DATA_FILE,
-    payoutsFile: PAYOUTS_FILE,
     externalRedirectDirect: EXTERNAL_REDIRECT_DIRECT,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
-    hasPrivateKeyEnv: Boolean(UWINPAY_PRIVATE_KEY),
-    hasPublicKeyEnv: Boolean(UWINPAY_PUBLIC_KEY)
+    enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
+    hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
+    hasPublicKey: Boolean(UWINPAY_PUBLIC_KEY)
   });
 });
 
@@ -1017,7 +1056,9 @@ app.post("/api/payout/webhook", async (req, res) => {
   try {
     const body = req.body || {};
     const sigCheck = verifyUwinpaySignature(body);
-    if (!sigCheck.skipped && !sigCheck.verified) return res.status(401).send("invalid_sign");
+    if (ENFORCE_UWINPAY_CALLBACK_SIG && !sigCheck.skipped && !sigCheck.verified) {
+      return res.status(401).send("invalid_sign");
+    }
 
     const refId = String(body.merchant_order_no || body.payout_id || "").trim();
     const payout =
@@ -1054,7 +1095,9 @@ app.post("/api/external/payin-webhook", async (req, res) => {
   try {
     const body = req.body || {};
     const sigCheck = verifyUwinpaySignature(body);
-    if (!sigCheck.skipped && !sigCheck.verified) return res.status(401).send("invalid_sign");
+    if (ENFORCE_UWINPAY_CALLBACK_SIG && !sigCheck.skipped && !sigCheck.verified) {
+      return res.status(401).send("invalid_sign");
+    }
 
     const orderId = String(body.merchant_order_no || body.order_id || "").trim();
     const order =
@@ -1065,19 +1108,22 @@ app.post("/api/external/payin-webhook", async (req, res) => {
 
     if (!order) return res.status(404).send("order_not_found");
 
-    const stNum = Number(body.status);
-    const stStr = String(body.status || "").toUpperCase();
+    const mappedStatus = mapUwinpayPayinStatus(body.status);
     const utr = String(body.identifier || body.utr || "").trim();
+    if (utr) order.utr = utr;
 
-    if (stNum === 1 || stNum === 2 || ["PAID", "SUCCESS", "COMPLETED"].includes(stStr)) {
+    const shouldDispatch = mappedStatus === "PAID" && !order.paid_webhook_dispatched;
+    if (mappedStatus === "PAID") {
       order.status = "PAID";
-    } else if (["FAILED", "EXPIRED", "CANCELLED"].includes(stStr)) {
+      order.paid_webhook_dispatched = true;
+    } else if (mappedStatus === "FAILED" && order.status !== "PAID") {
       order.status = "FAILED";
     }
-    if (utr) order.utr = utr;
-    await persistOrder(order);
 
-    await dispatchWebhook(order);
+    await persistOrder(order);
+    if (shouldDispatch) {
+      await dispatchWebhook(order);
+    }
     return res.status(200).send("ok");
   } catch (err) {
     console.error("UwinPay callback error:", err);
@@ -1147,11 +1193,13 @@ app.get("/api/h2h/order/:orderId", async (req, res) => {
     if (order.payment_slot === "UWINPAY") {
       try {
         const qData = await queryUwinpayOrder(order);
-        if (qData && (Number(qData.status) === 1 || Number(qData.status) === 2)) {
+        if (qData && mapUwinpayPayinStatus(qData.status) === "PAID") {
           order.status = "PAID";
           if (qData.identifier) order.utr = String(qData.identifier);
+          const shouldDispatch = !order.paid_webhook_dispatched;
+          order.paid_webhook_dispatched = true;
           await persistOrder(order);
-          await dispatchWebhook(order);
+          if (shouldDispatch) await dispatchWebhook(order);
         }
       } catch (_) {}
     }
