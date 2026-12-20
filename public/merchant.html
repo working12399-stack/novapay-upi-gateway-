@@ -73,8 +73,6 @@
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
     .btn-outline:hover { background: #f8fafc; }
-    .btn-danger-outline { background: #fff; color: var(--bad); border-color: #fca5a5; }
-    .btn-danger-outline:hover { background: var(--bad-bg); }
     .btn-full { width: 100%; }
     .btn-sm { padding: 5px 9px; font-size: 11px; }
 
@@ -455,16 +453,15 @@
 
           <div class="panel">
             <div class="panel-title">
-              <span>Webhook Secret (HMAC-SHA256 Base64)</span>
+              <span>Webhook Signing Key (HMAC-SHA256 Base64, Global)</span>
               <span id="secretStatusPill" class="pill warn">Masked</span>
             </div>
             <div class="secret-row">
               <input id="webhookSecretField" type="text" readonly value="••••••" />
               <button type="button" class="btn btn-outline" id="copySecretBtn">Copy</button>
-              <button type="button" class="btn btn-primary" id="openRevealModalBtn">Reveal Secret</button>
-              <button type="button" class="btn btn-danger-outline" id="rotateSecretBtn">Rotate Secret</button>
+              <button type="button" class="btn btn-primary" id="openRevealModalBtn">Reveal Signing Key</button>
             </div>
-            <p id="secretMetaNote" style="color:var(--muted);font-size:12px;">Keep this secret server-side only. Revealed secrets auto-hide after 30 seconds.</p>
+            <p id="secretMetaNote" style="color:var(--muted);font-size:12px;">Shared global signing key managed by admin. Revealed keys auto-hide after 30 seconds.</p>
           </div>
         </section>
 
@@ -493,11 +490,11 @@
     </div>
   </div>
 
-  <!-- Reveal Secret Modal -->
+  <!-- Reveal Signing Key Modal -->
   <div id="revealModal" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="panel-title" style="margin-bottom:10px;">Confirm Account Password</div>
-      <p style="color:var(--muted);font-size:12px;margin-bottom:12px;">Re-enter your merchant login password to reveal the full Base64 webhook secret.</p>
+      <p style="color:var(--muted);font-size:12px;margin-bottom:12px;">Re-enter your merchant login password to reveal the global Base64 webhook signing key.</p>
       <label for="revealPasswordInput">Password</label>
       <input id="revealPasswordInput" type="password" placeholder="Enter password" />
       <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -606,7 +603,7 @@
       pill.className = "pill ok";
       if (noteText) document.getElementById("secretMetaNote").textContent = noteText;
       secretHideTimer = setTimeout(() => {
-        setSecretMasked(currentMerchant?.webhook_secret_masked || "••••••");
+        setSecretMasked(currentMerchant?.signing_key_masked || currentMerchant?.webhook_secret_masked || "••••••");
       }, 30000);
     }
 
@@ -737,10 +734,8 @@
       document.getElementById("webhookUrl").value = callbackUrl;
       document.getElementById("apiKeyField").value = apiKey;
 
-      setSecretMasked(m.webhook_secret_masked || (m.has_webhook_secret ? "••••••" : ""));
-      if (m.webhook_secret_rotated_at) {
-        document.getElementById("secretMetaNote").textContent = `Last rotated: ${m.webhook_secret_rotated_at}. Revealed secrets auto-hide after 30 seconds.`;
-      }
+      const masked = m.signing_key_masked || m.webhook_secret_masked || (m.has_signing_key || m.has_webhook_secret ? "••••••" : "");
+      setSecretMasked(masked);
 
       document.getElementById("apiSnippetBox").textContent = JSON.stringify({
         endpoint: `${window.location.origin}/api/h2h/create-order`,
@@ -751,14 +746,14 @@
 
       document.getElementById("verifierSnippetBox").textContent = `import crypto from "crypto";
 
-export function verifyNovaPayWebhook(payload, secret) {
-  if (!secret || !payload?.sign) return false;
+export function verifyNovaPayWebhook(payload, signingKey) {
+  if (!signingKey || !payload?.sign) return false;
   const base = Object.keys(payload)
     .filter((k) => k !== "sign" && payload[k] !== undefined && payload[k] !== null && String(payload[k]).trim() !== "")
     .sort()
     .map((k) => \`\${k}=\${typeof payload[k] === "object" ? JSON.stringify(payload[k]) : payload[k]}\`)
     .join("&");
-  const expected = crypto.createHmac("sha256", secret).update(base).digest("base64");
+  const expected = crypto.createHmac("sha256", signingKey).update(base).digest("base64");
   const actual = String(payload.sign).trim();
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(actual, "utf8");
@@ -904,7 +899,7 @@ export function verifyNovaPayWebhook(payload, secret) {
       } catch (err) { showNotice(err.message, true); }
     });
 
-    // Reveal & Rotate Webhook Secret
+    // Reveal Global Webhook Signing Key
     document.getElementById("openRevealModalBtn").addEventListener("click", () => {
       document.getElementById("revealPasswordInput").value = "";
       revealModal.classList.remove("hidden");
@@ -913,40 +908,29 @@ export function verifyNovaPayWebhook(payload, secret) {
     document.getElementById("cancelRevealBtn").addEventListener("click", () => revealModal.classList.add("hidden"));
     document.getElementById("confirmRevealBtn").addEventListener("click", async () => {
       const password = document.getElementById("revealPasswordInput").value;
-      if (!password) return showNotice("Enter your password to reveal the secret.", true);
+      if (!password) return showNotice("Enter your password to reveal the signing key.", true);
       try {
         const res = await api("/api/merchant/webhook-secret/reveal", {
           method: "POST",
           body: JSON.stringify({ password })
         });
+        const keyVal = res.signing_key || res.webhook_secret || "";
         revealModal.classList.add("hidden");
-        setSecretRevealed(res.webhook_secret, "Secret revealed for 30 seconds. Keep server-side only.");
-        showNotice("Webhook secret revealed.");
+        setSecretRevealed(keyVal, "Global signing key revealed for 30 seconds. Keep server-side only.");
+        showNotice("Webhook signing key revealed.");
       } catch (err) {
         revealModal.classList.add("hidden");
-        showNotice(err.message, true);
-      }
-    });
-
-    document.getElementById("rotateSecretBtn").addEventListener("click", async () => {
-      if (!window.confirm("Rotate webhook secret now? Old webhook signatures will stop matching immediately.")) return;
-      try {
-        const res = await api("/api/merchant/webhook-secret/rotate", { method: "POST", body: "{}" });
-        if (currentMerchant) currentMerchant.webhook_secret_masked = res.webhook_secret_masked;
-        setSecretRevealed(res.webhook_secret, res.warning || "Rotated. Update your game server verifier immediately.");
-        showNotice("Webhook secret rotated.");
-      } catch (err) {
         showNotice(err.message, true);
       }
     });
 
     document.getElementById("copySecretBtn").addEventListener("click", async () => {
-      if (!revealedSecretValue) return showNotice("Click Reveal Secret first to copy the full value.", true);
+      if (!revealedSecretValue) return showNotice("Click Reveal Signing Key first to copy the full value.", true);
       try {
         await navigator.clipboard.writeText(revealedSecretValue);
-        showNotice("Webhook secret copied.");
+        showNotice("Webhook signing key copied.");
       } catch {
-        showNotice("Could not copy webhook secret.", true);
+        showNotice("Could not copy webhook signing key.", true);
       }
     });
 
