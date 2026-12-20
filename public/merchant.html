@@ -6,708 +6,331 @@
   <title>NovaPay Merchant Portal</title>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f1f5f9;
       --surface: #ffffff;
-      --sidebar-bg: #ffffff;
-      --border: #e5e7eb;
-      --text: #1f2937;
-      --muted: #6b7280;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
       --primary-soft: #eff6ff;
-      --success: #059669;
-      --danger: #dc2626;
-      --warning: #d97706;
+      --ok-bg: #dcfce7;
+      --ok: #166534;
+      --warn-bg: #fef3c7;
+      --warn: #92400e;
+      --bad-bg: #fee2e2;
+      --bad: #991b1b;
     }
 
-    * {
-      box-sizing: border-box;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       font-size: 13px;
     }
+    .hidden { display: none !important; }
+    .num { font-variant-numeric: tabular-nums; }
 
-    .hidden {
-      display: none !important;
-    }
-
-    /* Login Screen */
+    /* Login */
     .login-wrap {
       min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: grid;
+      place-items: center;
       padding: 20px;
       background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
     }
-
     .login-card {
       width: 100%;
-      max-width: 400px;
+      max-width: 410px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 14px;
       padding: 28px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
     }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 20px;
-      font-weight: 700;
-      color: var(--primary);
-      margin-bottom: 6px;
-    }
-
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; color: var(--primary); margin-bottom: 6px; }
     .brand-badge {
-      width: 30px;
-      height: 30px;
-      border-radius: 7px;
-      background: var(--primary);
-      color: #fff;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 800;
+      width: 32px; height: 32px; border-radius: 9px;
+      background: var(--primary); color: #fff;
+      display: inline-flex; align-items: center; justify-content: center;
     }
+    .login-sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; line-height: 1.45; }
 
-    .login-sub {
-      color: var(--muted);
-      font-size: 13px;
-      margin-bottom: 20px;
-    }
-
-    label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: #374151;
-      margin-bottom: 5px;
-    }
-
+    label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #475569; margin-bottom: 6px; }
     input, select, textarea {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid #d1d5db;
-      border-radius: 5px;
-      font-size: 12px;
-      color: var(--text);
-      background: #fff;
-      margin-bottom: 12px;
+      width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px;
+      font-size: 13px; color: var(--text); background: #fff; margin-bottom: 12px;
     }
-
-    input:focus, select:focus, textarea:focus {
-      outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.14); }
 
     .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 8px 13px;
-      border: none;
-      border-radius: 5px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 13px; border-radius: 8px; border: 1px solid transparent;
+      font-size: 12px; font-weight: 600; cursor: pointer; transition: .15s ease;
     }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-full { width: 100%; }
+    .btn-sm { padding: 5px 9px; font-size: 11px; }
 
-    .btn-primary {
-      background: var(--primary);
-      color: #fff;
-    }
+    .alert { padding: 10px 13px; border-radius: 9px; font-size: 12px; margin-bottom: 14px; }
+    .alert-error { background: var(--bad-bg); color: var(--bad); border: 1px solid #fca5a5; }
+    .alert-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #86efac; }
 
-    .btn-primary:hover {
-      background: var(--primary-hover);
-    }
-
-    .btn-full {
-      width: 100%;
-    }
-
-    .btn-outline {
-      background: #fff;
-      color: var(--text);
-      border: 1px solid #d1d5db;
-    }
-
-    .btn-outline:hover {
-      background: #f9fafb;
-    }
-
-    .alert {
-      padding: 10px 12px;
-      border-radius: 6px;
-      font-size: 12px;
-      margin-bottom: 12px;
-    }
-
-    .alert-error {
-      background: #fef2f2;
-      color: #991b1b;
-      border: 1px solid #fecaca;
-    }
-
-    .alert-ok {
-      background: #ecfdf5;
-      color: #065f46;
-      border: 1px solid #a7f3d0;
-    }
-
-    /* Portal Layout */
-    .portal {
-      display: flex;
-      min-height: 100vh;
-    }
-
+    /* Shell */
+    .portal { display: flex; min-height: 100vh; }
     .sidebar {
-      width: 220px;
-      flex-shrink: 0;
-      background: var(--sidebar-bg);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
+      width: 236px; flex-shrink: 0; background: var(--surface);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column;
     }
-
-    .sidebar-header {
-      height: 52px;
-      padding: 0 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid var(--border);
+    .sidebar-head {
+      height: 56px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); font-weight: 700; font-size: 14px;
     }
-
-    .nav-title {
-      font-size: 11px;
-      font-weight: 700;
-      color: #6b7280;
-      padding: 12px 14px 5px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
+    .nav-title { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 14px 16px 6px; }
     .nav-item {
-      width: 100%;
-      background: none;
-      border: none;
-      padding: 8px 14px 8px 26px;
-      text-align: left;
-      font-size: 13px;
-      color: #4b5563;
-      cursor: pointer;
-      display: block;
+      width: 100%; background: none; border: none; color: #334155; text-align: left;
+      padding: 9px 16px; font-size: 13px; cursor: pointer; display: block;
     }
+    .nav-item:hover { background: #f8fafc; color: var(--primary); }
+    .nav-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; border-right: 3px solid var(--primary); }
 
-    .nav-item:first-of-type {
-      padding-left: 14px;
-    }
-
-    .nav-item:hover {
-      background: #f9fafb;
-      color: var(--primary);
-    }
-
-    .nav-item.active {
-      background: var(--primary-soft);
-      color: var(--primary);
-      font-weight: 600;
-      border-right: 3px solid var(--primary);
-    }
-
-    .main-area {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-    }
-
+    .main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .topbar {
-      height: 52px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 0 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+      height: 56px; background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      position: sticky; top: 0; z-index: 20;
     }
+    .topbar-left { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--primary); font-size: 15px; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 
-    .topbar-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      color: var(--primary);
-      font-size: 15px;
-    }
-
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 12px;
-      color: var(--muted);
-      flex-wrap: wrap;
-    }
-
-    .content {
-      padding: 14px 16px;
-      flex: 1;
-    }
-
-    .breadcrumb {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
+    .content { padding: 18px 20px 36px; max-width: 1340px; width: 100%; margin: 0 auto; }
+    .breadcrumb { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
 
     .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 14px 16px;
-      margin-bottom: 14px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(15,23,42,.04);
     }
-
     .panel-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: #374151;
-      padding-bottom: 10px;
-      margin-bottom: 12px;
-      border-bottom: 1px solid #f3f4f6;
+      font-size: 14px; font-weight: 700; padding-bottom: 12px; margin-bottom: 14px;
+      border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
     }
 
-    .cards-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
-    }
+    .cards-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+    .metric-box { border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px; text-align: center; background: #f8fafc; }
+    .metric-label { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .metric-value { font-size: 19px; font-weight: 800; color: var(--text); }
 
-    .metric-box {
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 12px 10px;
-      text-align: center;
-      background: #fafafa;
-    }
+    .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; align-items: end; }
+    .filter-field { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .filter-field label { min-width: 104px; margin: 0; text-transform: none; font-size: 12px; }
+    .filter-field input, .filter-field select { margin: 0; flex: 1; }
+    .date-range-inline { display: flex; align-items: center; gap: 6px; flex: 1; flex-wrap: wrap; }
+    .date-range-inline input { min-width: 140px; flex: 1; }
+    .filter-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
 
-    .metric-label {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
+    th { background: #f8fafc; color: #475569; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 
-    .metric-value {
-      font-size: 15px;
-      font-weight: 700;
-      color: #111827;
-    }
+    .pagination-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--muted); }
+    .pagination-bar select, .pagination-bar input { width: auto; margin: 0; padding: 5px 8px; }
+    .page-num { padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: #fff; cursor: pointer; }
+    .page-num.active { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 700; }
 
-    .filter-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 10px 16px;
-      align-items: end;
-    }
-
-    .filter-field {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    .filter-field label {
-      min-width: 96px;
-      margin: 0;
-      font-weight: 500;
-      color: #4b5563;
-    }
-
-    .filter-field input,
-    .filter-field select {
-      margin: 0;
-      flex: 1;
-    }
-
-    .date-range-inline {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex: 1;
-      flex-wrap: wrap;
-    }
-
-    .date-range-inline input {
-      min-width: 135px;
-      flex: 1;
-    }
-
-    .filter-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 8px;
-    }
-
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-    }
-
-    th, td {
-      padding: 9px 10px;
-      border-bottom: 1px solid #e5e7eb;
-      text-align: left;
-      white-space: nowrap;
-    }
-
-    th {
-      background: #f9fafb;
-      color: #374151;
-      font-weight: 700;
-    }
-
-    .table-wrap {
-      overflow-x: auto;
-    }
-
-    .pagination-bar {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 12px;
-      font-size: 12px;
-      color: #4b5563;
-    }
-
-    .pagination-bar select,
-    .pagination-bar input {
-      width: auto;
-      margin: 0;
-      padding: 4px 8px;
-    }
-
-    .page-num {
-      padding: 4px 8px;
-      border: 1px solid #d1d5db;
-      border-radius: 4px;
-      background: #fff;
-      cursor: pointer;
-    }
-
-    .page-num.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-      font-weight: 700;
-    }
-
-    .status-pill {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      background: #eff6ff;
-      color: #1d4ed8;
-    }
-
-    .status-pill.ok {
-      background: #ecfdf5;
-      color: #065f46;
-    }
-
-    .status-pill.warn {
-      background: #fffbeb;
-      color: #92400e;
-    }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); }
+    .pill.bad { background: var(--bad-bg); color: var(--bad); }
 
     .mono-box {
-      background: #f9fafb;
-      border: 1px solid #e5e7eb;
-      border-radius: 5px;
-      padding: 10px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-      word-break: break-all;
-      white-space: pre-wrap;
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+      white-space: pre-wrap; word-break: break-word;
     }
 
-    .drawer-backdrop {
-      display: none;
-    }
-
-    @media (max-width: 768px) {
-      .sidebar {
-        position: fixed;
-        top: 0;
-        left: -230px;
-        bottom: 0;
-        z-index: 40;
-        transition: left 0.2s ease;
-      }
-
-      .sidebar.open {
-        left: 0;
-      }
-
-      .drawer-backdrop.open {
-        display: block;
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.35);
-        z-index: 30;
-      }
+    .mobile-only { display: none; }
+    .drawer-backdrop { display: none; }
+    @media (max-width: 820px) {
+      .mobile-only { display: inline-flex; }
+      .sidebar { position: fixed; top: 0; left: -250px; bottom: 0; z-index: 40; transition: left .2s ease; }
+      .sidebar.open { left: 0; }
+      .drawer-backdrop.open { display: block; position: fixed; inset: 0; background: rgba(15,23,42,.38); z-index: 30; }
     }
   </style>
 </head>
 <body>
-  <!-- LOGIN VIEW -->
   <div id="loginView" class="login-wrap">
     <div class="login-card">
       <div class="brand">
-        <span class="brand-badge">N</span>
+        <span class="brand-badge">NP</span>
         <span>NovaPay Merchant</span>
       </div>
-      <div class="login-sub">Sign in to view wallet balances, orders, withdrawals, and API keys.</div>
-
+      <div class="login-sub">Sign in to manage live pay-in links, wallet balances, withdrawals, webhooks, and API keys.</div>
       <div id="loginAlert" class="alert alert-error hidden"></div>
-
       <form id="loginForm">
         <label for="loginEmail">Merchant Email</label>
         <input id="loginEmail" type="email" value="merchant@novapay.local" required />
-
         <label for="loginPassword">Password</label>
         <input id="loginPassword" type="password" value="Merchant@12345" required />
-
-        <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Login</button>
+        <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Sign in to Merchant Portal</button>
       </form>
     </div>
   </div>
 
-  <!-- PORTAL VIEW -->
   <div id="portalView" class="portal hidden">
     <div id="drawerBackdrop" class="drawer-backdrop"></div>
 
     <aside id="sidebar" class="sidebar">
-      <div class="sidebar-header">
-        <span style="font-weight:700; font-size:13px;">Navigation</span>
-        <button type="button" class="btn btn-outline" id="toggleSidebarBtn">☰</button>
+      <div class="sidebar-head">
+        <span>Merchant Menu</span>
+        <button type="button" class="btn btn-outline btn-sm mobile-only" id="toggleSidebarBtn">✕</button>
       </div>
-
-      <button type="button" class="nav-item active" data-page="home">Home</button>
-
+      <button type="button" class="nav-item active" data-page="home">Home &amp; Quick Collect</button>
       <div class="nav-title">Orders</div>
       <button type="button" class="nav-item" data-page="payin-orders">Payin Orders</button>
       <button type="button" class="nav-item" data-page="payout-orders">Payout Orders</button>
-
       <div class="nav-title">Funds</div>
       <button type="button" class="nav-item" data-page="withdrawals">Withdrawals</button>
       <button type="button" class="nav-item" data-page="settlements">Settlement Records</button>
       <button type="button" class="nav-item" data-page="fund-records">Fund Records</button>
-
       <div class="nav-title">Account</div>
-      <button type="button" class="nav-item" data-page="account-info">Account Info</button>
-      <button type="button" class="nav-item" data-page="api-keys">API Keys</button>
+      <button type="button" class="nav-item" data-page="account-info">Account Info &amp; Webhook</button>
+      <button type="button" class="nav-item" data-page="api-keys">API Keys &amp; Docs</button>
       <button type="button" class="nav-item" data-page="change-password">Change Login Password</button>
     </aside>
 
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button type="button" class="btn btn-outline" id="mobileMenuBtn">☰</button>
-          <span>NOVAPAY</span>
+          <button type="button" class="btn btn-outline btn-sm mobile-only" id="mobileMenuBtn">☰</button>
+          <span>NOVAPAY MERCHANT</span>
         </div>
         <div class="topbar-right">
-          <span>Language: English</span>
-          <span>India Time</span>
-          <span id="clockText"></span>
+          <span>IST</span>
+          <span class="num" id="clockText"></span>
           <strong id="merchantBadge">Merchant</strong>
-          <button type="button" class="btn btn-outline" id="logoutBtn">Logout</button>
+          <button type="button" class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
         </div>
       </header>
 
       <main class="content">
         <div id="globalAlert" class="alert alert-ok hidden"></div>
-        <div id="breadcrumb" class="breadcrumb">Home</div>
+        <div id="breadcrumb" class="breadcrumb">Home &amp; Quick Collect</div>
 
         <!-- HOME -->
         <section id="page-home" class="page">
           <div class="panel">
-            <div class="panel-title">Wallet Info</div>
+            <div class="panel-title">Wallet Balance</div>
             <div class="cards-row">
-              <div class="metric-box">
-                <div class="metric-label">Payout Balance</div>
-                <div class="metric-value" id="statBalance">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Pending Withdrawals</div>
-                <div class="metric-value" id="statPendingWdr">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Unsettled Balance</div>
-                <div class="metric-value" id="statUnsettled">0.00</div>
-              </div>
+              <div class="metric-box"><div class="metric-label">Payout Balance</div><div class="metric-value num" id="statBalance">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Pending Withdrawals</div><div class="metric-value num" id="statPendingWdr">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Unsettled Balance</div><div class="metric-value num" id="statUnsettled">0.00</div></div>
             </div>
           </div>
 
           <div class="panel">
-            <div class="panel-title">Fee Info</div>
+            <div class="panel-title">Fee Schedule</div>
             <div class="cards-row">
-              <div class="metric-box">
-                <div class="metric-label">Payin Rate (%)</div>
-                <div class="metric-value" id="feePayinRate">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Payin Fixed Fee</div>
-                <div class="metric-value" id="feePayinFixed">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Payout Rate (%)</div>
-                <div class="metric-value" id="feePayoutRate">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Payout Fixed Fee</div>
-                <div class="metric-value" id="feePayoutFixed">0.00</div>
-              </div>
+              <div class="metric-box"><div class="metric-label">Payin Rate (%)</div><div class="metric-value num" id="feePayinRate">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Payin Fixed Fee</div><div class="metric-value num" id="feePayinFixed">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Payout Rate (%)</div><div class="metric-value num" id="feePayoutRate">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Payout Fixed Fee</div><div class="metric-value num" id="feePayoutFixed">0.00</div></div>
             </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">Quick Collect (Generate Live /pay Link)</div>
+            <form id="quickCollectForm" class="form-grid">
+              <div><label for="qcAmount">Amount (INR)</label><input id="qcAmount" type="number" step="0.01" min="1" value="100.00" required /></div>
+              <div><label for="qcOrderId">Merchant Order ID (Optional)</label><input id="qcOrderId" type="text" placeholder="ORDER_1001" /></div>
+              <div><label for="qcName">Customer Name</label><input id="qcName" type="text" value="Customer" /></div>
+              <div><label for="qcMobile">Mobile</label><input id="qcMobile" type="text" value="9999999999" /></div>
+              <div style="grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="submit" class="btn btn-primary">Generate Checkout Link</button>
+                <button type="button" class="btn btn-outline hidden" id="copyCheckoutBtn">Copy Link</button>
+                <a id="openCheckoutLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden" style="font-weight:600;color:var(--primary);text-decoration:none;">Open /pay Checkout →</a>
+              </div>
+            </form>
           </div>
         </section>
 
-        <!-- PAYIN ORDERS (Automatic API/Webhook Flow) -->
+        <!-- PAYIN ORDERS -->
         <section id="page-payin-orders" class="page hidden">
           <div class="panel">
             <div class="filter-grid">
-              <div class="filter-field">
-                <label for="piFilterOrderNo">Merchant Order No</label>
-                <input id="piFilterOrderNo" type="text" placeholder="Enter order no" />
-              </div>
+              <div class="filter-field"><label for="piFilterOrderNo">Merchant Order No</label><input id="piFilterOrderNo" type="text" placeholder="Enter order no" /></div>
               <div class="filter-field">
                 <label for="piFilterStatus">Status</label>
                 <select id="piFilterStatus">
-                  <option value="">Please Sel</option>
+                  <option value="">All</option>
                   <option value="PAID">PAID</option>
                   <option value="PENDING">PENDING</option>
                   <option value="EXPIRED">EXPIRED</option>
                 </select>
               </div>
             </div>
-
-            <div class="filter-field" style="max-width: 560px;">
+            <div class="filter-field" style="max-width:560px;">
               <label>Created At</label>
               <div class="date-range-inline">
-                <input id="piStartDate" type="text" value="2026-12-14 00:00:00" />
+                <input id="piStartDate" type="text" value="2026-12-20 00:00:00" />
                 <span>To</span>
-                <input id="piEndDate" type="text" value="2026-12-14 23:59:59" />
+                <input id="piEndDate" type="text" value="2026-12-20 23:59:59" />
               </div>
             </div>
-
             <div class="filter-actions">
               <button type="button" class="btn btn-primary" id="piSearchBtn">Search</button>
               <button type="button" class="btn btn-outline" id="piResetBtn">Reset</button>
-              <button type="button" class="btn btn-outline" id="piExportBtn">Export</button>
+              <button type="button" class="btn btn-outline" id="piExportBtn">Export CSV</button>
             </div>
           </div>
 
           <div class="panel">
             <div class="cards-row">
-              <div class="metric-box">
-                <div class="metric-label">Total Orders</div>
-                <div class="metric-value" id="piTotalOrders">0</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Successful Orders</div>
-                <div class="metric-value" id="piSuccessOrders">0</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Successful Amount</div>
-                <div class="metric-value" id="piSuccessAmount">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Success Fees</div>
-                <div class="metric-value" id="piSuccessFees">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Success Rate</div>
-                <div class="metric-value" id="piSuccessRate">0%</div>
-              </div>
+              <div class="metric-box"><div class="metric-label">Total Orders</div><div class="metric-value num" id="piTotalOrders">0</div></div>
+              <div class="metric-box"><div class="metric-label">Successful</div><div class="metric-value num" id="piSuccessOrders">0</div></div>
+              <div class="metric-box"><div class="metric-label">Successful Amount</div><div class="metric-value num" id="piSuccessAmount">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Fees</div><div class="metric-value num" id="piSuccessFees">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Success Rate</div><div class="metric-value num" id="piSuccessRate">0%</div></div>
             </div>
-
-            <div class="table-wrap" style="margin-top: 12px;">
+            <div class="table-wrap" style="margin-top:12px;">
               <table>
                 <thead>
-                  <tr>
-                    <th>Merchant Order No</th>
-                    <th>Platform Order No</th>
-                    <th>Amount</th>
-                    <th>Fee</th>
-                    <th>Margin</th>
-                    <th>Status</th>
-                    <th>Identifier</th>
-                  </tr>
+                  <tr><th>Merchant Order No</th><th>Platform Order No</th><th>Amount</th><th>Fee</th><th>Margin</th><th>Status</th><th>Identifier</th></tr>
                 </thead>
-                <tbody id="payinTableBody">
-                  <tr><td colspan="7" style="text-align:center; color:var(--muted);">No Data</td></tr>
-                </tbody>
+                <tbody id="payinTableBody"></tbody>
               </table>
             </div>
-
             <div class="pagination-bar">
               <span id="piTotalLabel">Total 0</span>
-              <select id="piPageSize">
-                <option value="10" selected>10/page</option>
-                <option value="20">20/page</option>
-                <option value="50">50/page</option>
-              </select>
-              <div id="piPageButtons" style="display:flex; gap:4px;"></div>
-              <span>Go to</span>
-              <input id="piGotoInput" type="number" min="1" value="1" />
+              <select id="piPageSize"><option value="10" selected>10/page</option><option value="20">20/page</option><option value="50">50/page</option></select>
+              <div id="piPageButtons" style="display:flex;gap:4px;"></div>
+              <span>Go to</span><input id="piGotoInput" type="number" min="1" value="1" />
             </div>
           </div>
         </section>
 
-        <!-- PAYOUT ORDERS (Automatic API/Webhook Flow) -->
+        <!-- PAYOUT ORDERS -->
         <section id="page-payout-orders" class="page hidden">
           <div class="panel">
             <div class="filter-grid">
-              <div class="filter-field">
-                <label for="poFilterOrderNo">Merchant Order No</label>
-                <input id="poFilterOrderNo" type="text" placeholder="Enter order no" />
-              </div>
+              <div class="filter-field"><label for="poFilterOrderNo">Merchant Order No</label><input id="poFilterOrderNo" type="text" placeholder="Enter order no" /></div>
               <div class="filter-field">
                 <label for="poFilterStatus">Status</label>
                 <select id="poFilterStatus">
-                  <option value="">Please Sel</option>
+                  <option value="">All</option>
                   <option value="PROCESSED">PROCESSED</option>
                   <option value="SUCCESS">SUCCESS</option>
                   <option value="FAILED">FAILED</option>
                 </select>
               </div>
               <div class="filter-field">
-                <label for="poFilterReversal">Reversal Status</label>
+                <label for="poFilterReversal">Reversal</label>
                 <select id="poFilterReversal">
                   <option value="ALL">All</option>
                   <option value="NONE">None</option>
@@ -715,75 +338,40 @@
                 </select>
               </div>
             </div>
-
-            <div class="filter-field" style="max-width: 560px;">
+            <div class="filter-field" style="max-width:560px;">
               <label>Created At</label>
               <div class="date-range-inline">
-                <input id="poStartDate" type="text" value="2026-12-14 00:00:00" />
+                <input id="poStartDate" type="text" value="2026-12-20 00:00:00" />
                 <span>To</span>
-                <input id="poEndDate" type="text" value="2026-12-14 23:59:59" />
+                <input id="poEndDate" type="text" value="2026-12-20 23:59:59" />
               </div>
             </div>
-
             <div class="filter-actions">
               <button type="button" class="btn btn-primary" id="poSearchBtn">Search</button>
               <button type="button" class="btn btn-outline" id="poResetBtn">Reset</button>
-              <button type="button" class="btn btn-outline" id="poExportBtn">Export</button>
+              <button type="button" class="btn btn-outline" id="poExportBtn">Export CSV</button>
             </div>
           </div>
 
           <div class="panel">
             <div class="cards-row">
-              <div class="metric-box">
-                <div class="metric-label">Total Orders</div>
-                <div class="metric-value" id="poTotalOrders">0</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Successful Orders</div>
-                <div class="metric-value" id="poSuccessOrders">0</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Successful Amount</div>
-                <div class="metric-value" id="poSuccessAmount">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Success Fees</div>
-                <div class="metric-value" id="poSuccessFees">0.00</div>
-              </div>
-              <div class="metric-box">
-                <div class="metric-label">Success Rate</div>
-                <div class="metric-value" id="poSuccessRate">0%</div>
-              </div>
+              <div class="metric-box"><div class="metric-label">Total Orders</div><div class="metric-value num" id="poTotalOrders">0</div></div>
+              <div class="metric-box"><div class="metric-label">Successful</div><div class="metric-value num" id="poSuccessOrders">0</div></div>
+              <div class="metric-box"><div class="metric-label">Successful Amount</div><div class="metric-value num" id="poSuccessAmount">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Fees</div><div class="metric-value num" id="poSuccessFees">0.00</div></div>
+              <div class="metric-box"><div class="metric-label">Success Rate</div><div class="metric-value num" id="poSuccessRate">0%</div></div>
             </div>
-
-            <div class="table-wrap" style="margin-top: 12px;">
+            <div class="table-wrap" style="margin-top:12px;">
               <table>
-                <thead>
-                  <tr>
-                    <th>Platform Order No</th>
-                    <th>Merchant Order No</th>
-                    <th>Amount</th>
-                    <th>Fee</th>
-                    <th>Status</th>
-                    <th>Review Status</th>
-                  </tr>
-                </thead>
-                <tbody id="payoutTableBody">
-                  <tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>
-                </tbody>
+                <thead><tr><th>Platform Order No</th><th>Merchant Order No</th><th>Amount</th><th>Fee</th><th>Status</th><th>Review</th></tr></thead>
+                <tbody id="payoutTableBody"></tbody>
               </table>
             </div>
-
             <div class="pagination-bar">
               <span id="poTotalLabel">Total 0</span>
-              <select id="poPageSize">
-                <option value="10" selected>10/page</option>
-                <option value="20">20/page</option>
-                <option value="50">50/page</option>
-              </select>
-              <div id="poPageButtons" style="display:flex; gap:4px;"></div>
-              <span>Go to</span>
-              <input id="poGotoInput" type="number" min="1" value="1" />
+              <select id="poPageSize"><option value="10" selected>10/page</option><option value="20">20/page</option><option value="50">50/page</option></select>
+              <div id="poPageButtons" style="display:flex;gap:4px;"></div>
+              <span>Go to</span><input id="poGotoInput" type="number" min="1" value="1" />
             </div>
           </div>
         </section>
@@ -793,72 +381,31 @@
           <div class="panel">
             <div class="panel-title">Apply Withdrawal</div>
             <form id="withdrawForm" class="form-grid">
-              <div>
-                <label for="wdAmount">Amount (INR)</label>
-                <input id="wdAmount" type="number" step="0.01" min="1" value="1000.00" required />
-              </div>
-              <div>
-                <label for="wdHolder">Account Holder Name</label>
-                <input id="wdHolder" type="text" placeholder="Holder Name" />
-              </div>
-              <div>
-                <label for="wdBank">Bank Name</label>
-                <input id="wdBank" type="text" placeholder="Bank Name" />
-              </div>
-              <div>
-                <label for="wdAccount">Account Number</label>
-                <input id="wdAccount" type="text" placeholder="Account Number" required />
-              </div>
-              <div>
-                <label for="wdIfsc">IFSC Code</label>
-                <input id="wdIfsc" type="text" maxlength="11" placeholder="SBIN0000123" required />
-              </div>
-              <div style="display:flex; align-items:flex-end;">
-                <button type="submit" class="btn btn-primary btn-full">Submit Withdrawal</button>
-              </div>
+              <div><label for="wdAmount">Amount (INR)</label><input id="wdAmount" type="number" step="0.01" min="1" value="1000.00" required /></div>
+              <div><label for="wdHolder">Holder Name</label><input id="wdHolder" type="text" placeholder="Holder Name" /></div>
+              <div><label for="wdBank">Bank Name</label><input id="wdBank" type="text" placeholder="Bank Name" /></div>
+              <div><label for="wdAccount">Account Number</label><input id="wdAccount" type="text" required /></div>
+              <div><label for="wdIfsc">IFSC Code</label><input id="wdIfsc" type="text" maxlength="11" required /></div>
+              <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary btn-full">Submit Withdrawal</button></div>
             </form>
           </div>
-
           <div class="panel">
             <div class="panel-title">Withdrawal Records</div>
             <div class="table-wrap">
               <table>
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Amount</th>
-                    <th>Account</th>
-                    <th>IFSC</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="withdrawalTableBody">
-                  <tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>
-                </tbody>
+                <thead><tr><th>ID</th><th>Amount</th><th>Account</th><th>IFSC</th><th>Status</th></tr></thead>
+                <tbody id="withdrawalTableBody"></tbody>
               </table>
             </div>
           </div>
         </section>
 
-        <!-- SETTLEMENT RECORDS -->
+        <!-- SETTLEMENTS -->
         <section id="page-settlements" class="page hidden">
           <div class="panel">
             <div class="panel-title">Settlement Records</div>
             <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Record ID</th>
-                    <th>Type</th>
-                    <th>Amount</th>
-                    <th>Net</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="settlementTableBody">
-                  <tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>
-                </tbody>
-              </table>
+              <table><thead><tr><th>Record ID</th><th>Type</th><th>Amount</th><th>Net</th><th>Status</th></tr></thead><tbody id="settlementTableBody"></tbody></table>
             </div>
           </div>
         </section>
@@ -868,21 +415,7 @@
           <div class="panel">
             <div class="panel-title">Fund Ledger Records</div>
             <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Txn ID</th>
-                    <th>Type</th>
-                    <th>Amount</th>
-                    <th>Fee</th>
-                    <th>Net / Debit</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="fundTableBody">
-                  <tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>
-                </tbody>
-              </table>
+              <table><thead><tr><th>Txn ID</th><th>Type</th><th>Amount</th><th>Fee</th><th>Net / Debit</th><th>Status</th></tr></thead><tbody id="fundTableBody"></tbody></table>
             </div>
           </div>
         </section>
@@ -892,22 +425,10 @@
           <div class="panel">
             <div class="panel-title">Account Info</div>
             <div class="form-grid">
-              <div>
-                <label>Merchant ID</label>
-                <input id="accId" type="text" readonly />
-              </div>
-              <div>
-                <label>Merchant Name</label>
-                <input id="accName" type="text" readonly />
-              </div>
-              <div>
-                <label>Email</label>
-                <input id="accEmail" type="text" readonly />
-              </div>
-              <div>
-                <label>Status</label>
-                <input id="accStatus" type="text" readonly />
-              </div>
+              <div><label>Merchant ID</label><input id="accId" type="text" readonly /></div>
+              <div><label>Name</label><input id="accName" type="text" readonly /></div>
+              <div><label>Email</label><input id="accEmail" type="text" readonly /></div>
+              <div><label>Status</label><input id="accStatus" type="text" readonly /></div>
             </div>
             <form id="webhookForm">
               <label for="webhookUrl">Webhook Callback URL</label>
@@ -920,12 +441,11 @@
         <!-- API KEYS -->
         <section id="page-api-keys" class="page hidden">
           <div class="panel">
-            <div class="panel-title">API Keys &amp; Automatic Order Integration</div>
+            <div class="panel-title">API Keys &amp; Integration</div>
             <label for="apiKeyField">Merchant API Key (x-api-key)</label>
             <input id="apiKeyField" type="text" readonly />
             <button type="button" class="btn btn-outline" id="copyApiKeyBtn" style="margin-bottom:14px;">Copy API Key</button>
-
-            <label>Automatic Payout API Example (POST /api/v1/payouts)</label>
+            <label>Create Order / Checkout Example (POST /api/h2h/create-order)</label>
             <div id="apiSnippetBox" class="mono-box"></div>
           </div>
         </section>
@@ -934,9 +454,7 @@
         <section id="page-change-password" class="page hidden">
           <div class="panel">
             <div class="panel-title">Change Login Password</div>
-            <p style="color:var(--muted); font-size:12px;">
-              Update <code>MERCHANT_PASSWORD</code> in your Render environment variables to change login credentials permanently.
-            </p>
+            <p style="color:var(--muted);font-size:12px;">Update <code>MERCHANT_PASSWORD</code> in your Render environment variables to change login credentials permanently.</p>
           </div>
         </section>
       </main>
@@ -947,8 +465,8 @@
     const TOKEN_KEY = "novapay_merchant_portal_token";
     let currentMerchant = null;
     let currentTxData = { transactions: [], withdrawals: [], payouts: [] };
-    let piPage = 1;
-    let poPage = 1;
+    let piPage = 1, poPage = 1;
+    let latestCheckoutUrl = "";
 
     const loginView = document.getElementById("loginView");
     const portalView = document.getElementById("portalView");
@@ -959,104 +477,70 @@
 
     function updateClock() {
       const el = document.getElementById("clockText");
-      if (!el) return;
-      const now = new Date();
-      el.textContent = now.toISOString().replace("T", " ").slice(0, 19);
+      if (el) el.textContent = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
     }
     updateClock();
     setInterval(updateClock, 1000);
 
-    function showLoginError(msg) {
-      loginAlert.textContent = msg;
-      loginAlert.classList.remove("hidden");
-    }
-
+    function showLoginError(msg) { loginAlert.textContent = msg; loginAlert.classList.remove("hidden"); }
     function showNotice(msg, isError = false) {
       globalAlert.textContent = msg;
       globalAlert.className = `alert ${isError ? "alert-error" : "alert-ok"}`;
       globalAlert.classList.remove("hidden");
     }
-
-    function getToken() {
-      return localStorage.getItem(TOKEN_KEY) || "";
-    }
+    const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
 
     async function api(url, opts = {}) {
       const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
       const token = getToken();
       if (token) headers.Authorization = `Bearer ${token}`;
-
       const res = await fetch(url, { ...opts, headers });
       const text = await res.text();
       let json;
-      try {
-        json = JSON.parse(text);
-      } catch {
-        throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
-      }
-      if (!res.ok || (json.code && json.code !== 200)) {
-        throw new Error(json.message || `Request failed (${res.status})`);
-      }
+      try { json = JSON.parse(text); } catch { throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`); }
+      if (!res.ok || (json.code && json.code !== 200)) throw new Error(json.message || `Request failed (${res.status})`);
       return json;
     }
 
+    function pillFor(status) {
+      const s = String(status || "").toUpperCase();
+      if (["PAID", "SUCCESS", "PROCESSED", "APPROVED"].includes(s)) return "ok";
+      if (["FAILED", "REJECTED", "EXPIRED", "REVERSED"].includes(s)) return "bad";
+      return "warn";
+    }
+
     function setActivePage(pageName) {
-      document.querySelectorAll(".page").forEach((sec) => sec.classList.add("hidden"));
-      const target = document.getElementById(`page-${pageName}`);
-      if (target) target.classList.remove("hidden");
-
-      document.querySelectorAll(".nav-item").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.page === pageName);
-      });
-
+      document.querySelectorAll(".page").forEach(sec => sec.classList.add("hidden"));
+      document.getElementById(`page-${pageName}`)?.classList.remove("hidden");
+      document.querySelectorAll(".nav-item").forEach(btn => btn.classList.toggle("active", btn.dataset.page === pageName));
       const labelMap = {
-        "home": "Home",
+        "home": "Home & Quick Collect",
         "payin-orders": "Orders / Payin Orders",
         "payout-orders": "Orders / Payout Orders",
         "withdrawals": "Funds / Withdrawals",
         "settlements": "Funds / Settlement Records",
         "fund-records": "Funds / Fund Records",
-        "account-info": "Account / Account Info",
-        "api-keys": "Account / API Keys",
-        "change-password": "Account / Change Login Password",
+        "account-info": "Account / Account Info & Webhook",
+        "api-keys": "Account / API Keys & Docs",
+        "change-password": "Account / Change Login Password"
       };
-      document.getElementById("breadcrumb").textContent = labelMap[pageName] || "Home";
+      document.getElementById("breadcrumb").textContent = labelMap[pageName] || "Home & Quick Collect";
       sidebar.classList.remove("open");
       drawerBackdrop.classList.remove("open");
     }
 
-    document.querySelectorAll(".nav-item[data-page]").forEach((btn) => {
-      btn.addEventListener("click", () => setActivePage(btn.dataset.page));
-    });
-
-    document.getElementById("mobileMenuBtn").addEventListener("click", () => {
-      sidebar.classList.toggle("open");
-      drawerBackdrop.classList.toggle("open");
-    });
-
-    document.getElementById("toggleSidebarBtn").addEventListener("click", () => {
-      sidebar.classList.toggle("open");
-      drawerBackdrop.classList.toggle("open");
-    });
-
-    drawerBackdrop.addEventListener("click", () => {
-      sidebar.classList.remove("open");
-      drawerBackdrop.classList.remove("open");
-    });
+    document.querySelectorAll(".nav-item[data-page]").forEach(btn => btn.addEventListener("click", () => setActivePage(btn.dataset.page)));
+    document.getElementById("mobileMenuBtn").addEventListener("click", () => { sidebar.classList.add("open"); drawerBackdrop.classList.add("open"); });
+    document.getElementById("toggleSidebarBtn").addEventListener("click", () => { sidebar.classList.remove("open"); drawerBackdrop.classList.remove("open"); });
+    drawerBackdrop.addEventListener("click", () => { sidebar.classList.remove("open"); drawerBackdrop.classList.remove("open"); });
 
     function getFilteredPayins() {
       const orderNo = document.getElementById("piFilterOrderNo").value.trim().toLowerCase();
       const status = document.getElementById("piFilterStatus").value;
-      const allPayins = (currentTxData.transactions || []).filter((t) => t.type === "PAYIN");
-
-      return allPayins.filter((p) => {
+      return (currentTxData.transactions || []).filter(t => t.type === "PAYIN").filter(p => {
         const mOrder = String((p.meta && p.meta.merchant_order_id) || p.reference_id || "").toLowerCase();
-        if (orderNo && !mOrder.includes(orderNo) && !String(p.id).toLowerCase().includes(orderNo)) {
-          return false;
-        }
-        if (status && String(p.status).toUpperCase() !== status) {
-          return false;
-        }
+        if (orderNo && !mOrder.includes(orderNo) && !String(p.id).toLowerCase().includes(orderNo)) return false;
+        if (status && String(p.status).toUpperCase() !== status) return false;
         return true;
       });
     }
@@ -1065,22 +549,12 @@
       const orderNo = document.getElementById("poFilterOrderNo").value.trim().toLowerCase();
       const status = document.getElementById("poFilterStatus").value;
       const reversal = document.getElementById("poFilterReversal").value;
-      const allPayouts = currentTxData.payouts || [];
-
-      return allPayouts.filter((po) => {
+      return (currentTxData.payouts || []).filter(po => {
         const mOrder = String(po.reference_id || po.payout_id || "").toLowerCase();
-        if (orderNo && !mOrder.includes(orderNo) && !String(po.payout_id).toLowerCase().includes(orderNo)) {
-          return false;
-        }
-        if (status && String(po.status).toUpperCase() !== status) {
-          return false;
-        }
-        if (reversal === "REVERSED" && String(po.status).toUpperCase() !== "FAILED") {
-          return false;
-        }
-        if (reversal === "NONE" && String(po.status).toUpperCase() === "FAILED") {
-          return false;
-        }
+        if (orderNo && !mOrder.includes(orderNo) && !String(po.payout_id).toLowerCase().includes(orderNo)) return false;
+        if (status && String(po.status).toUpperCase() !== status) return false;
+        if (reversal === "REVERSED" && String(po.status).toUpperCase() !== "FAILED") return false;
+        if (reversal === "NONE" && String(po.status).toUpperCase() === "FAILED") return false;
         return true;
       });
     }
@@ -1089,7 +563,6 @@
       const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
       const safePage = Math.min(Math.max(1, currentPage), totalPages);
       document.getElementById(totalLabelId).textContent = `Total ${totalItems}`;
-
       const container = document.getElementById(buttonsElId);
       container.innerHTML = "";
       for (let i = 1; i <= totalPages; i++) {
@@ -1106,11 +579,10 @@
     function renderPayinOrders() {
       const filtered = getFilteredPayins();
       const total = filtered.length;
-      const paidList = filtered.filter((p) => String(p.status).toUpperCase() === "PAID");
+      const paidList = filtered.filter(p => String(p.status).toUpperCase() === "PAID");
       const successAmount = paidList.reduce((acc, p) => acc + Number(p.amount || 0), 0);
       const successFees = paidList.reduce((acc, p) => acc + Number(p.fee || 0), 0);
       const rate = total > 0 ? ((paidList.length / total) * 100).toFixed(0) : "0";
-
       document.getElementById("piTotalOrders").textContent = String(total);
       document.getElementById("piSuccessOrders").textContent = String(paidList.length);
       document.getElementById("piSuccessAmount").textContent = successAmount.toFixed(2);
@@ -1118,38 +590,24 @@
       document.getElementById("piSuccessRate").textContent = `${rate}%`;
 
       const pageSize = Number(document.getElementById("piPageSize").value || 10);
-      piPage = renderPagination(total, pageSize, piPage, "piPageButtons", "piTotalLabel", (p) => {
-        piPage = p;
-        renderPayinOrders();
-      });
-
+      piPage = renderPagination(total, pageSize, piPage, "piPageButtons", "piTotalLabel", p => { piPage = p; renderPayinOrders(); });
       const slice = filtered.slice((piPage - 1) * pageSize, piPage * pageSize);
-      const tbody = document.getElementById("payinTableBody");
-      tbody.innerHTML = slice.length
-        ? slice
-            .map(
-              (p) => `<tr>
-                <td>${(p.meta && p.meta.merchant_order_id) || p.reference_id || "-"}</td>
-                <td>${p.id}</td>
-                <td>${p.amount}</td>
-                <td>${p.fee}</td>
-                <td>${p.net_amount}</td>
-                <td><span class="status-pill ok">${p.status}</span></td>
-                <td>${p.reference_id || "-"}</td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="7" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
+      document.getElementById("payinTableBody").innerHTML = slice.length
+        ? slice.map(p => `<tr>
+            <td class="num">${(p.meta && p.meta.merchant_order_id) || p.reference_id || "-"}</td>
+            <td class="num">${p.id}</td><td class="num">₹${p.amount}</td><td class="num">₹${p.fee}</td><td class="num">₹${p.net_amount}</td>
+            <td><span class="pill ${pillFor(p.status)}">${p.status}</span></td><td class="num">${p.reference_id || "-"}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No Data</td></tr>`;
     }
 
     function renderPayoutOrders() {
       const filtered = getFilteredPayouts();
       const total = filtered.length;
-      const okList = filtered.filter((p) => ["PROCESSED", "SUCCESS"].includes(String(p.status).toUpperCase()));
+      const okList = filtered.filter(p => ["PROCESSED", "SUCCESS"].includes(String(p.status).toUpperCase()));
       const successAmount = okList.reduce((acc, p) => acc + Number(p.amount || 0), 0);
       const successFees = okList.reduce((acc, p) => acc + Number(p.fee || 0), 0);
       const rate = total > 0 ? ((okList.length / total) * 100).toFixed(0) : "0";
-
       document.getElementById("poTotalOrders").textContent = String(total);
       document.getElementById("poSuccessOrders").textContent = String(okList.length);
       document.getElementById("poSuccessAmount").textContent = successAmount.toFixed(2);
@@ -1157,61 +615,36 @@
       document.getElementById("poSuccessRate").textContent = `${rate}%`;
 
       const pageSize = Number(document.getElementById("poPageSize").value || 10);
-      poPage = renderPagination(total, pageSize, poPage, "poPageButtons", "poTotalLabel", (p) => {
-        poPage = p;
-        renderPayoutOrders();
-      });
-
+      poPage = renderPagination(total, pageSize, poPage, "poPageButtons", "poTotalLabel", p => { poPage = p; renderPayoutOrders(); });
       const slice = filtered.slice((poPage - 1) * pageSize, poPage * pageSize);
-      const tbody = document.getElementById("payoutTableBody");
-      tbody.innerHTML = slice.length
-        ? slice
-            .map(
-              (po) => `<tr>
-                <td>${po.payout_id}</td>
-                <td>${po.reference_id || po.payout_id}</td>
-                <td>${po.amount}</td>
-                <td>${po.fee}</td>
-                <td><span class="status-pill ok">${po.status}</span></td>
-                <td>Auto Approved</td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
+      document.getElementById("payoutTableBody").innerHTML = slice.length
+        ? slice.map(po => `<tr>
+            <td class="num">${po.payout_id}</td><td class="num">${po.reference_id || po.payout_id}</td>
+            <td class="num">₹${po.amount}</td><td class="num">₹${po.fee}</td>
+            <td><span class="pill ${pillFor(po.status)}">${po.status}</span></td><td>Auto Approved</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No Data</td></tr>`;
     }
 
     function exportCsv(filename, rows) {
-      if (!rows.length) {
-        showNotice("No rows available to export.", true);
-        return;
-      }
+      if (!rows.length) return showNotice("No rows available to export.", true);
       const headers = Object.keys(rows[0]);
-      const csv = [
-        headers.join(","),
-        ...rows.map((r) => headers.map((h) => JSON.stringify(r[h] ?? "")).join(",")),
-      ].join("\n");
+      const csv = [headers.join(","), ...rows.map(r => headers.map(h => JSON.stringify(r[h] ?? "")).join(","))].join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
+      a.href = url; a.download = filename; a.click();
       URL.revokeObjectURL(url);
     }
 
     function renderDashboard() {
       const m = currentMerchant || {};
       const { transactions = [], withdrawals = [] } = currentTxData;
-
       document.getElementById("merchantBadge").textContent = m.name || "Merchant";
       document.getElementById("statBalance").textContent = Number(m.balance || 0).toFixed(2);
-
-      const pendingWdr = withdrawals
-        .filter((w) => w.status === "PROCESSING" || w.status === "PENDING")
-        .reduce((sum, w) => sum + Number(w.amount || 0), 0);
+      const pendingWdr = withdrawals.filter(w => ["PROCESSING", "PENDING"].includes(w.status)).reduce((s, w) => s + Number(w.amount || 0), 0);
       document.getElementById("statPendingWdr").textContent = pendingWdr.toFixed(2);
       document.getElementById("statUnsettled").textContent = "0.00";
-
       document.getElementById("feePayinRate").textContent = Number(m.payinRatePct || 0).toFixed(2);
       document.getElementById("feePayinFixed").textContent = "0.00";
       document.getElementById("feePayoutRate").textContent = Number(m.payoutRatePct || 0).toFixed(2);
@@ -1224,72 +657,25 @@
       document.getElementById("webhookUrl").value = m.webhookUrl || "";
       document.getElementById("apiKeyField").value = m.apiKey || "";
 
-      document.getElementById("apiSnippetBox").textContent = JSON.stringify(
-        {
-          endpoint: `${window.location.origin}/api/v1/payouts`,
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-api-key": m.apiKey || "YOUR_API_KEY",
-          },
-          body: {
-            beneficiary_name: "Beneficiary Name",
-            account_number: "123456789012",
-            ifsc: "HDFC0001234",
-            amount: "500.00",
-            mode: "IMPS",
-            reference_id: "REF_001",
-          },
-        },
-        null,
-        2
-      );
+      document.getElementById("apiSnippetBox").textContent = JSON.stringify({
+        endpoint: `${window.location.origin}/api/h2h/create-order`,
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": m.apiKey || "YOUR_API_KEY" },
+        body: { merchant_id: m.id || "MERCH_ID", amount: "100.00", name: "Customer", mobile: "9999999999" }
+      }, null, 2);
 
       renderPayinOrders();
       renderPayoutOrders();
 
       document.getElementById("withdrawalTableBody").innerHTML = withdrawals.length
-        ? withdrawals
-            .map(
-              (w) => `<tr>
-                <td>${w.id}</td>
-                <td>${w.amount}</td>
-                <td>${w.account_number}</td>
-                <td>${w.ifsc}</td>
-                <td><span class="status-pill warn">${w.status}</span></td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
-
+        ? withdrawals.map(w => `<tr><td class="num">${w.id}</td><td class="num">₹${w.amount}</td><td class="num">${w.account_number}</td><td class="num">${w.ifsc}</td><td><span class="pill ${pillFor(w.status)}">${w.status}</span></td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No Data</td></tr>`;
       document.getElementById("settlementTableBody").innerHTML = withdrawals.length
-        ? withdrawals
-            .map(
-              (w) => `<tr>
-                <td>${w.id}</td>
-                <td>SETTLEMENT</td>
-                <td>${w.amount}</td>
-                <td>${w.amount}</td>
-                <td><span class="status-pill">${w.status}</span></td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="5" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
-
+        ? withdrawals.map(w => `<tr><td class="num">${w.id}</td><td>SETTLEMENT</td><td class="num">₹${w.amount}</td><td class="num">₹${w.amount}</td><td><span class="pill ${pillFor(w.status)}">${w.status}</span></td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No Data</td></tr>`;
       document.getElementById("fundTableBody").innerHTML = transactions.length
-        ? transactions
-            .map(
-              (t) => `<tr>
-                <td>${t.id}</td>
-                <td>${t.type}</td>
-                <td>${t.amount}</td>
-                <td>${t.fee}</td>
-                <td>${t.net_amount}</td>
-                <td><span class="status-pill">${t.status}</span></td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="6" style="text-align:center; color:var(--muted);">No Data</td></tr>`;
+        ? transactions.map(t => `<tr><td class="num">${t.id}</td><td>${t.type}</td><td class="num">₹${t.amount}</td><td class="num">₹${t.fee}</td><td class="num">₹${t.net_amount}</td><td><span class="pill ${pillFor(t.status)}">${t.status}</span></td></tr>`).join("")
+        : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No Data</td></tr>`;
     }
 
     async function loadPortalData() {
@@ -1300,51 +686,49 @@
       renderDashboard();
     }
 
-    // Filter listeners
-    document.getElementById("piSearchBtn").addEventListener("click", () => {
-      piPage = 1;
-      renderPayinOrders();
-    });
-    document.getElementById("piResetBtn").addEventListener("click", () => {
-      document.getElementById("piFilterOrderNo").value = "";
-      document.getElementById("piFilterStatus").value = "";
-      piPage = 1;
-      renderPayinOrders();
-    });
-    document.getElementById("piExportBtn").addEventListener("click", () => {
-      exportCsv("novapay-payin-orders.csv", getFilteredPayins());
-    });
-    document.getElementById("piPageSize").addEventListener("change", () => {
-      piPage = 1;
-      renderPayinOrders();
-    });
-    document.getElementById("piGotoInput").addEventListener("change", (e) => {
-      piPage = Number(e.target.value || 1);
-      renderPayinOrders();
+    document.getElementById("quickCollectForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await fetch("/api/h2h/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-api-key": currentMerchant?.apiKey || "" },
+          body: JSON.stringify({
+            merchant_id: currentMerchant?.id || "MERCH_DEFAULT",
+            merchant_order_id: document.getElementById("qcOrderId").value.trim() || undefined,
+            amount: document.getElementById("qcAmount").value.trim(),
+            name: document.getElementById("qcName").value.trim(),
+            mobile: document.getElementById("qcMobile").value.trim()
+          })
+        });
+        const j = await res.json();
+        if (!res.ok || !j?.data?.checkout_url) throw new Error(j.message || "Failed to generate link");
+        latestCheckoutUrl = j.data.checkout_url;
+        const linkEl = document.getElementById("openCheckoutLink");
+        linkEl.href = latestCheckoutUrl;
+        linkEl.textContent = `Open ${j.data.order_id} →`;
+        linkEl.classList.remove("hidden");
+        document.getElementById("copyCheckoutBtn").classList.remove("hidden");
+        showNotice(`Order ${j.data.order_id} created.`);
+      } catch (err) { showNotice(err.message, true); }
     });
 
-    document.getElementById("poSearchBtn").addEventListener("click", () => {
-      poPage = 1;
-      renderPayoutOrders();
+    document.getElementById("copyCheckoutBtn").addEventListener("click", async () => {
+      if (!latestCheckoutUrl) return;
+      await navigator.clipboard.writeText(latestCheckoutUrl);
+      showNotice("Checkout link copied.");
     });
-    document.getElementById("poResetBtn").addEventListener("click", () => {
-      document.getElementById("poFilterOrderNo").value = "";
-      document.getElementById("poFilterStatus").value = "";
-      document.getElementById("poFilterReversal").value = "ALL";
-      poPage = 1;
-      renderPayoutOrders();
-    });
-    document.getElementById("poExportBtn").addEventListener("click", () => {
-      exportCsv("novapay-payout-orders.csv", getFilteredPayouts());
-    });
-    document.getElementById("poPageSize").addEventListener("change", () => {
-      poPage = 1;
-      renderPayoutOrders();
-    });
-    document.getElementById("poGotoInput").addEventListener("change", (e) => {
-      poPage = Number(e.target.value || 1);
-      renderPayoutOrders();
-    });
+
+    document.getElementById("piSearchBtn").addEventListener("click", () => { piPage = 1; renderPayinOrders(); });
+    document.getElementById("piResetBtn").addEventListener("click", () => { document.getElementById("piFilterOrderNo").value = ""; document.getElementById("piFilterStatus").value = ""; piPage = 1; renderPayinOrders(); });
+    document.getElementById("piExportBtn").addEventListener("click", () => exportCsv("novapay-payin-orders.csv", getFilteredPayins()));
+    document.getElementById("piPageSize").addEventListener("change", () => { piPage = 1; renderPayinOrders(); });
+    document.getElementById("piGotoInput").addEventListener("change", e => { piPage = Number(e.target.value || 1); renderPayinOrders(); });
+
+    document.getElementById("poSearchBtn").addEventListener("click", () => { poPage = 1; renderPayoutOrders(); });
+    document.getElementById("poResetBtn").addEventListener("click", () => { document.getElementById("poFilterOrderNo").value = ""; document.getElementById("poFilterStatus").value = ""; document.getElementById("poFilterReversal").value = "ALL"; poPage = 1; renderPayoutOrders(); });
+    document.getElementById("poExportBtn").addEventListener("click", () => exportCsv("novapay-payout-orders.csv", getFilteredPayouts()));
+    document.getElementById("poPageSize").addEventListener("change", () => { poPage = 1; renderPayoutOrders(); });
+    document.getElementById("poGotoInput").addEventListener("change", e => { poPage = Number(e.target.value || 1); renderPayoutOrders(); });
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1352,27 +736,17 @@
       try {
         const res = await api("/api/auth/login", {
           method: "POST",
-          body: JSON.stringify({
-            role: "merchant",
-            email: document.getElementById("loginEmail").value.trim(),
-            password: document.getElementById("loginPassword").value,
-          }),
+          body: JSON.stringify({ role: "merchant", email: document.getElementById("loginEmail").value.trim(), password: document.getElementById("loginPassword").value })
         });
         localStorage.setItem(TOKEN_KEY, res.data.token);
         loginView.classList.add("hidden");
         portalView.classList.remove("hidden");
         await loadPortalData();
         setActivePage("home");
-      } catch (err) {
-        showLoginError(err.message);
-      }
+      } catch (err) { showLoginError(err.message); }
     });
 
-    document.getElementById("logoutBtn").addEventListener("click", () => {
-      localStorage.removeItem(TOKEN_KEY);
-      portalView.classList.add("hidden");
-      loginView.classList.remove("hidden");
-    });
+    document.getElementById("logoutBtn").addEventListener("click", () => { localStorage.removeItem(TOKEN_KEY); portalView.classList.add("hidden"); loginView.classList.remove("hidden"); });
 
     document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1384,50 +758,32 @@
             holder_name: document.getElementById("wdHolder").value.trim(),
             bank_name: document.getElementById("wdBank").value.trim(),
             account_number: document.getElementById("wdAccount").value.trim(),
-            ifsc: document.getElementById("wdIfsc").value.trim().toUpperCase(),
-          }),
+            ifsc: document.getElementById("wdIfsc").value.trim().toUpperCase()
+          })
         });
         await loadPortalData();
         showNotice(`Withdrawal ${res.data.id} submitted.`);
-      } catch (err) {
-        showNotice(err.message, true);
-      }
+      } catch (err) { showNotice(err.message, true); }
     });
 
     document.getElementById("webhookForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        await api("/api/merchant/webhook", {
-          method: "PUT",
-          body: JSON.stringify({ webhook_url: document.getElementById("webhookUrl").value.trim() }),
-        });
+        await api("/api/merchant/webhook", { method: "PUT", body: JSON.stringify({ webhook_url: document.getElementById("webhookUrl").value.trim() }) });
         await loadPortalData();
         showNotice("Webhook URL updated.");
-      } catch (err) {
-        showNotice(err.message, true);
-      }
+      } catch (err) { showNotice(err.message, true); }
     });
 
     document.getElementById("copyApiKeyBtn").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(document.getElementById("apiKeyField").value);
-        showNotice("API Key copied.");
-      } catch {
-        showNotice("Could not copy API Key.", true);
-      }
+      try { await navigator.clipboard.writeText(document.getElementById("apiKeyField").value); showNotice("API Key copied."); }
+      catch { showNotice("Could not copy API Key.", true); }
     });
 
     (async () => {
       if (getToken()) {
-        try {
-          loginView.classList.add("hidden");
-          portalView.classList.remove("hidden");
-          await loadPortalData();
-        } catch {
-          localStorage.removeItem(TOKEN_KEY);
-          portalView.classList.add("hidden");
-          loginView.classList.remove("hidden");
-        }
+        try { loginView.classList.add("hidden"); portalView.classList.remove("hidden"); await loadPortalData(); }
+        catch { localStorage.removeItem(TOKEN_KEY); portalView.classList.add("hidden"); loginView.classList.remove("hidden"); }
       }
     })();
   </script>
