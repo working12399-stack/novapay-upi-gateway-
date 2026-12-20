@@ -73,6 +73,8 @@
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
     .btn-outline:hover { background: #f8fafc; }
+    .btn-danger-outline { background: #fff; color: var(--bad); border-color: #fca5a5; }
+    .btn-danger-outline:hover { background: var(--bad-bg); }
     .btn-full { width: 100%; }
     .btn-sm { padding: 5px 9px; font-size: 11px; }
 
@@ -133,6 +135,9 @@
     .filter-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
 
+    .secret-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .secret-row input { margin-bottom: 0; flex: 1; min-width: 220px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f8fafc; }
+
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
@@ -152,6 +157,17 @@
       background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
       white-space: pre-wrap; word-break: break-word;
+    }
+
+    /* Reveal Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 60;
+    }
+    .modal-card {
+      width: 100%; max-width: 380px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
     }
 
     .mobile-only { display: none; }
@@ -174,8 +190,8 @@
       <div class="login-sub">Sign in to manage live pay-in links, wallet balances, withdrawals, webhooks, and API keys.</div>
       <div id="loginAlert" class="alert alert-error hidden"></div>
       <form id="loginForm">
-        <label for="loginEmail">Merchant Email</label>
-        <input id="loginEmail" type="email" value="merchant@novapay.local" required />
+        <label for="loginEmail">Merchant Email / Login ID</label>
+        <input id="loginEmail" type="text" value="merchant@novapay.local" required />
         <label for="loginPassword">Password</label>
         <input id="loginPassword" type="password" value="Merchant@12345" required />
         <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Sign in to Merchant Portal</button>
@@ -427,7 +443,7 @@
             <div class="form-grid">
               <div><label>Merchant ID</label><input id="accId" type="text" readonly /></div>
               <div><label>Name</label><input id="accName" type="text" readonly /></div>
-              <div><label>Email</label><input id="accEmail" type="text" readonly /></div>
+              <div><label>Login ID / Email</label><input id="accEmail" type="text" readonly /></div>
               <div><label>Status</label><input id="accStatus" type="text" readonly /></div>
             </div>
             <form id="webhookForm">
@@ -435,6 +451,20 @@
               <input id="webhookUrl" type="url" placeholder="https://example.com/webhook" />
               <button type="submit" class="btn btn-primary">Save Webhook URL</button>
             </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>Webhook Secret (HMAC-SHA256 Base64)</span>
+              <span id="secretStatusPill" class="pill warn">Masked</span>
+            </div>
+            <div class="secret-row">
+              <input id="webhookSecretField" type="text" readonly value="••••••" />
+              <button type="button" class="btn btn-outline" id="copySecretBtn">Copy</button>
+              <button type="button" class="btn btn-primary" id="openRevealModalBtn">Reveal Secret</button>
+              <button type="button" class="btn btn-danger-outline" id="rotateSecretBtn">Rotate Secret</button>
+            </div>
+            <p id="secretMetaNote" style="color:var(--muted);font-size:12px;">Keep this secret server-side only. Revealed secrets auto-hide after 30 seconds.</p>
           </div>
         </section>
 
@@ -446,7 +476,9 @@
             <input id="apiKeyField" type="text" readonly />
             <button type="button" class="btn btn-outline" id="copyApiKeyBtn" style="margin-bottom:14px;">Copy API Key</button>
             <label>Create Order / Checkout Example (POST /api/h2h/create-order)</label>
-            <div id="apiSnippetBox" class="mono-box"></div>
+            <div id="apiSnippetBox" class="mono-box" style="margin-bottom:14px;"></div>
+            <label>Node.js Webhook Verifier (HMAC-SHA256 Base64)</label>
+            <div id="verifierSnippetBox" class="mono-box"></div>
           </div>
         </section>
 
@@ -454,10 +486,24 @@
         <section id="page-change-password" class="page hidden">
           <div class="panel">
             <div class="panel-title">Change Login Password</div>
-            <p style="color:var(--muted);font-size:12px;">Update <code>MERCHANT_PASSWORD</code> in your Render environment variables to change login credentials permanently.</p>
+            <p style="color:var(--muted);font-size:12px;">Update <code>MERCHANT_PASS</code> or merchant credentials in your gateway config to change login credentials permanently.</p>
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- Reveal Secret Modal -->
+  <div id="revealModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="panel-title" style="margin-bottom:10px;">Confirm Account Password</div>
+      <p style="color:var(--muted);font-size:12px;margin-bottom:12px;">Re-enter your merchant login password to reveal the full Base64 webhook secret.</p>
+      <label for="revealPasswordInput">Password</label>
+      <input id="revealPasswordInput" type="password" placeholder="Enter password" />
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-outline" id="cancelRevealBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmRevealBtn">Confirm Reveal</button>
+      </div>
     </div>
   </div>
 
@@ -467,6 +513,8 @@
     let currentTxData = { transactions: [], withdrawals: [], payouts: [] };
     let piPage = 1, poPage = 1;
     let latestCheckoutUrl = "";
+    let revealedSecretValue = "";
+    let secretHideTimer = null;
 
     const loginView = document.getElementById("loginView");
     const portalView = document.getElementById("portalView");
@@ -474,6 +522,7 @@
     const globalAlert = document.getElementById("globalAlert");
     const sidebar = document.getElementById("sidebar");
     const drawerBackdrop = document.getElementById("drawerBackdrop");
+    const revealModal = document.getElementById("revealModal");
 
     function updateClock() {
       const el = document.getElementById("clockText");
@@ -493,12 +542,17 @@
     async function api(url, opts = {}) {
       const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
       const token = getToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+        headers["x-merchant-token"] = token;
+      }
       const res = await fetch(url, { ...opts, headers });
       const text = await res.text();
       let json;
       try { json = JSON.parse(text); } catch { throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`); }
-      if (!res.ok || (json.code && json.code !== 200)) throw new Error(json.message || `Request failed (${res.status})`);
+      if (!res.ok || json.ok === false || (json.code && json.code !== 200)) {
+        throw new Error(json.error || json.message || `Request failed (${res.status})`);
+      }
       return json;
     }
 
@@ -533,6 +587,28 @@
     document.getElementById("mobileMenuBtn").addEventListener("click", () => { sidebar.classList.add("open"); drawerBackdrop.classList.add("open"); });
     document.getElementById("toggleSidebarBtn").addEventListener("click", () => { sidebar.classList.remove("open"); drawerBackdrop.classList.remove("open"); });
     drawerBackdrop.addEventListener("click", () => { sidebar.classList.remove("open"); drawerBackdrop.classList.remove("open"); });
+
+    function setSecretMasked(masked) {
+      revealedSecretValue = "";
+      clearTimeout(secretHideTimer);
+      document.getElementById("webhookSecretField").value = masked || "Not configured";
+      const pill = document.getElementById("secretStatusPill");
+      pill.textContent = masked ? "Masked" : "Empty";
+      pill.className = `pill ${masked ? "warn" : "bad"}`;
+    }
+
+    function setSecretRevealed(secret, noteText) {
+      revealedSecretValue = secret;
+      clearTimeout(secretHideTimer);
+      document.getElementById("webhookSecretField").value = secret;
+      const pill = document.getElementById("secretStatusPill");
+      pill.textContent = "Visible (30s)";
+      pill.className = "pill ok";
+      if (noteText) document.getElementById("secretMetaNote").textContent = noteText;
+      secretHideTimer = setTimeout(() => {
+        setSecretMasked(currentMerchant?.webhook_secret_masked || "••••••");
+      }, 30000);
+    }
 
     function getFilteredPayins() {
       const orderNo = document.getElementById("piFilterOrderNo").value.trim().toLowerCase();
@@ -639,30 +715,55 @@
 
     function renderDashboard() {
       const m = currentMerchant || {};
+      const merchantId = m.merchant_id || m.id || "";
+      const apiKey = m.api_key || m.apiKey || "";
+      const callbackUrl = m.callback_url || m.webhookUrl || "";
       const { transactions = [], withdrawals = [] } = currentTxData;
+
       document.getElementById("merchantBadge").textContent = m.name || "Merchant";
       document.getElementById("statBalance").textContent = Number(m.balance || 0).toFixed(2);
       const pendingWdr = withdrawals.filter(w => ["PROCESSING", "PENDING"].includes(w.status)).reduce((s, w) => s + Number(w.amount || 0), 0);
       document.getElementById("statPendingWdr").textContent = pendingWdr.toFixed(2);
       document.getElementById("statUnsettled").textContent = "0.00";
-      document.getElementById("feePayinRate").textContent = Number(m.payinRatePct || 0).toFixed(2);
+      document.getElementById("feePayinRate").textContent = Number(m.payinRatePct ?? m.fee_percent ?? 0).toFixed(2);
       document.getElementById("feePayinFixed").textContent = "0.00";
       document.getElementById("feePayoutRate").textContent = Number(m.payoutRatePct || 0).toFixed(2);
       document.getElementById("feePayoutFixed").textContent = Number(m.payoutFlatFee || 0).toFixed(2);
 
-      document.getElementById("accId").value = m.id || "";
+      document.getElementById("accId").value = merchantId;
       document.getElementById("accName").value = m.name || "";
-      document.getElementById("accEmail").value = m.email || "";
-      document.getElementById("accStatus").value = m.status || "ACTIVE";
-      document.getElementById("webhookUrl").value = m.webhookUrl || "";
-      document.getElementById("apiKeyField").value = m.apiKey || "";
+      document.getElementById("accEmail").value = m.login_id || m.email || "";
+      document.getElementById("accStatus").value = m.active === false ? "INACTIVE" : (m.status || "ACTIVE");
+      document.getElementById("webhookUrl").value = callbackUrl;
+      document.getElementById("apiKeyField").value = apiKey;
+
+      setSecretMasked(m.webhook_secret_masked || (m.has_webhook_secret ? "••••••" : ""));
+      if (m.webhook_secret_rotated_at) {
+        document.getElementById("secretMetaNote").textContent = `Last rotated: ${m.webhook_secret_rotated_at}. Revealed secrets auto-hide after 30 seconds.`;
+      }
 
       document.getElementById("apiSnippetBox").textContent = JSON.stringify({
         endpoint: `${window.location.origin}/api/h2h/create-order`,
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": m.apiKey || "YOUR_API_KEY" },
-        body: { merchant_id: m.id || "MERCH_ID", amount: "100.00", name: "Customer", mobile: "9999999999" }
+        headers: { "Content-Type": "application/json", "x-api-key": apiKey || "YOUR_API_KEY" },
+        body: { merchant_id: merchantId || "MERCH_DEFAULT", amount: "100.00", name: "Customer", mobile: "9999999999" }
       }, null, 2);
+
+      document.getElementById("verifierSnippetBox").textContent = `import crypto from "crypto";
+
+export function verifyNovaPayWebhook(payload, secret) {
+  if (!secret || !payload?.sign) return false;
+  const base = Object.keys(payload)
+    .filter((k) => k !== "sign" && payload[k] !== undefined && payload[k] !== null && String(payload[k]).trim() !== "")
+    .sort()
+    .map((k) => \`\${k}=\${typeof payload[k] === "object" ? JSON.stringify(payload[k]) : payload[k]}\`)
+    .join("&");
+  const expected = crypto.createHmac("sha256", secret).update(base).digest("base64");
+  const actual = String(payload.sign).trim();
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(actual, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}`;
 
       renderPayinOrders();
       renderPayoutOrders();
@@ -679,21 +780,42 @@
     }
 
     async function loadPortalData() {
-      const meRes = await api("/api/merchant/me");
-      currentMerchant = meRes.data;
-      const txRes = await api("/api/merchant/transactions");
-      currentTxData = txRes.data || { transactions: [], withdrawals: [], payouts: [] };
+      try {
+        const meRes = await api("/api/merchant/me");
+        currentMerchant = meRes.data;
+        const txRes = await api("/api/merchant/transactions");
+        currentTxData = txRes.data || { transactions: [], withdrawals: [], payouts: [] };
+      } catch {
+        const dash = await api("/api/merchant/dashboard");
+        currentMerchant = dash.merchant || {};
+        currentTxData = {
+          transactions: (dash.orders || []).map(o => ({
+            id: o.order_id,
+            type: "PAYIN",
+            amount: o.amount,
+            fee: o.fee_amount || 0,
+            net_amount: o.net_credited ?? o.amount,
+            status: o.status,
+            reference_id: o.utr || o.external_order_no || "",
+            meta: { merchant_order_id: o.merchant_order_id }
+          })),
+          withdrawals: dash.withdrawals || [],
+          payouts: dash.payouts || []
+        };
+      }
       renderDashboard();
     }
 
     document.getElementById("quickCollectForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
+        const apiKey = currentMerchant?.api_key || currentMerchant?.apiKey || "";
+        const merchantId = currentMerchant?.merchant_id || currentMerchant?.id || "MERCH_DEFAULT";
         const res = await fetch("/api/h2h/create-order", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-api-key": currentMerchant?.apiKey || "" },
+          headers: { "Content-Type": "application/json", "x-api-key": apiKey },
           body: JSON.stringify({
-            merchant_id: currentMerchant?.id || "MERCH_DEFAULT",
+            merchant_id: merchantId,
             merchant_order_id: document.getElementById("qcOrderId").value.trim() || undefined,
             amount: document.getElementById("qcAmount").value.trim(),
             name: document.getElementById("qcName").value.trim(),
@@ -734,11 +856,14 @@
       e.preventDefault();
       loginAlert.classList.add("hidden");
       try {
+        const identifier = document.getElementById("loginEmail").value.trim();
         const res = await api("/api/auth/login", {
           method: "POST",
-          body: JSON.stringify({ role: "merchant", email: document.getElementById("loginEmail").value.trim(), password: document.getElementById("loginPassword").value })
+          body: JSON.stringify({ role: "merchant", email: identifier, login_id: identifier, password: document.getElementById("loginPassword").value })
         });
-        localStorage.setItem(TOKEN_KEY, res.data.token);
+        const token = res.token || res.data?.token || "";
+        if (!token) throw new Error("Missing session token.");
+        localStorage.setItem(TOKEN_KEY, token);
         loginView.classList.add("hidden");
         portalView.classList.remove("hidden");
         await loadPortalData();
@@ -746,7 +871,11 @@
       } catch (err) { showLoginError(err.message); }
     });
 
-    document.getElementById("logoutBtn").addEventListener("click", () => { localStorage.removeItem(TOKEN_KEY); portalView.classList.add("hidden"); loginView.classList.remove("hidden"); });
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem(TOKEN_KEY);
+      portalView.classList.add("hidden");
+      loginView.classList.remove("hidden");
+    });
 
     document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -762,7 +891,7 @@
           })
         });
         await loadPortalData();
-        showNotice(`Withdrawal ${res.data.id} submitted.`);
+        showNotice(`Withdrawal ${res.data?.id || ""} submitted.`);
       } catch (err) { showNotice(err.message, true); }
     });
 
@@ -773,6 +902,52 @@
         await loadPortalData();
         showNotice("Webhook URL updated.");
       } catch (err) { showNotice(err.message, true); }
+    });
+
+    // Reveal & Rotate Webhook Secret
+    document.getElementById("openRevealModalBtn").addEventListener("click", () => {
+      document.getElementById("revealPasswordInput").value = "";
+      revealModal.classList.remove("hidden");
+      document.getElementById("revealPasswordInput").focus();
+    });
+    document.getElementById("cancelRevealBtn").addEventListener("click", () => revealModal.classList.add("hidden"));
+    document.getElementById("confirmRevealBtn").addEventListener("click", async () => {
+      const password = document.getElementById("revealPasswordInput").value;
+      if (!password) return showNotice("Enter your password to reveal the secret.", true);
+      try {
+        const res = await api("/api/merchant/webhook-secret/reveal", {
+          method: "POST",
+          body: JSON.stringify({ password })
+        });
+        revealModal.classList.add("hidden");
+        setSecretRevealed(res.webhook_secret, "Secret revealed for 30 seconds. Keep server-side only.");
+        showNotice("Webhook secret revealed.");
+      } catch (err) {
+        revealModal.classList.add("hidden");
+        showNotice(err.message, true);
+      }
+    });
+
+    document.getElementById("rotateSecretBtn").addEventListener("click", async () => {
+      if (!window.confirm("Rotate webhook secret now? Old webhook signatures will stop matching immediately.")) return;
+      try {
+        const res = await api("/api/merchant/webhook-secret/rotate", { method: "POST", body: "{}" });
+        if (currentMerchant) currentMerchant.webhook_secret_masked = res.webhook_secret_masked;
+        setSecretRevealed(res.webhook_secret, res.warning || "Rotated. Update your game server verifier immediately.");
+        showNotice("Webhook secret rotated.");
+      } catch (err) {
+        showNotice(err.message, true);
+      }
+    });
+
+    document.getElementById("copySecretBtn").addEventListener("click", async () => {
+      if (!revealedSecretValue) return showNotice("Click Reveal Secret first to copy the full value.", true);
+      try {
+        await navigator.clipboard.writeText(revealedSecretValue);
+        showNotice("Webhook secret copied.");
+      } catch {
+        showNotice("Could not copy webhook secret.", true);
+      }
     });
 
     document.getElementById("copyApiKeyBtn").addEventListener("click", async () => {
