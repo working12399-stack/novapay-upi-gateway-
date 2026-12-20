@@ -407,7 +407,9 @@
       const text = await res.text();
       let json;
       try { json = JSON.parse(text); } catch { throw new Error(`HTTP ${res.status}: ${text.slice(0, 140)}`); }
-      if (!res.ok || (json.code && json.code !== 200)) throw new Error(json.message || `Request failed (${res.status})`);
+      if (!res.ok || json.ok === false || (json.code && json.code !== 200)) {
+        throw new Error(json.error || json.message || `Request failed (${res.status})`);
+      }
       return json;
     }
 
@@ -487,14 +489,60 @@
       }
     };
 
+    function normalizeOverview(raw) {
+      const d = raw?.data || raw || {};
+      const merchants = (d.merchants || []).map(m => ({
+        ...m,
+        id: m.id || m.merchant_id,
+        email: m.email || m.login_id || "",
+        status: m.status || (m.active === false ? "SUSPENDED" : "ACTIVE"),
+        payinRatePct: m.payinRatePct ?? m.fee_percent ?? 0,
+        payoutRatePct: m.payoutRatePct ?? 0,
+        payoutFlatFee: m.payoutFlatFee ?? 0,
+        balance: Number(m.balance || 0)
+      }));
+      const recentTransactions = d.recentTransactions || [
+        ...(d.orders || []).map(o => ({
+          id: o.order_id,
+          merchant_id: o.merchant_id,
+          type: "PAYIN",
+          amount: o.amount,
+          fee: o.fee_amount || 0,
+          net_amount: o.net_credited ?? o.amount,
+          reference_id: o.order_id,
+          status: o.status,
+          raw: o
+        })),
+        ...(d.bank_payouts || []).map(p => ({
+          id: p.payout_id,
+          merchant_id: p.merchant_id,
+          type: "PAYOUT",
+          amount: p.amount,
+          fee: p.fee || 0,
+          net_amount: p.amount,
+          reference_id: p.payout_id,
+          status: p.status,
+          raw: p
+        }))
+      ];
+      return {
+        merchants,
+        settlementAccounts: d.settlementAccounts || {},
+        providers: d.providers || [],
+        recentTransactions,
+        withdrawals: d.withdrawals || [],
+        stats: d.stats || null
+      };
+    }
+
     async function loadAdminOverview() {
       const res = await adminApi("/api/admin/overview");
-      const { merchants = [], settlementAccounts = {}, providers = [], recentTransactions = [], withdrawals = [] } = res.data || {};
+      const { merchants, settlementAccounts, providers, recentTransactions, withdrawals, stats } = normalizeOverview(res);
       txCache = recentTransactions;
 
-      document.getElementById("kpiMerchants").textContent = String(merchants.length);
-      const totalBal = merchants.reduce((s, m) => s + Number(m.balance || 0), 0);
-      document.getElementById("kpiTotalBalance").textContent = `₹${totalBal.toFixed(2)}`;
+      document.getElementById("kpiMerchants").textContent = String(stats?.merchantCount ?? merchants.length);
+      const totalBal = stats?.totalMerchantBalance ?? merchants.reduce((s, m) => s + Number(m.balance || 0), 0);
+      document.getElementById("kpiTotalBalance").textContent = `₹${Number(totalBal).toFixed(2)}`;
       document.getElementById("kpiProviders").textContent = String(providers.filter(p => p.enabled).length);
       document.getElementById("kpiWithdrawals").textContent = String(withdrawals.filter(w => ["PROCESSING", "PENDING"].includes(w.status)).length);
 
@@ -554,7 +602,7 @@
       document.getElementById("payAcc").value = pay.accountNumber || "";
       document.getElementById("payIfsc").value = pay.ifsc || "";
 
-      document.getElementById("webhookEndpointBox").textContent = `${window.location.origin}/api/webhooks/uwinpay`;
+      document.getElementById("webhookEndpointBox").textContent = `${window.location.origin}/api/external/payin-webhook`;
       document.getElementById("providersList").innerHTML = providers.map(p => `
         <div class="sub-box">
           <div class="row-between">
@@ -636,7 +684,9 @@
         });
         e.target.reset();
         await loadAdminOverview();
-        showNotice(`Created ${res.data.id} • API Key: ${res.data.apiKey}`);
+        const createdId = res?.data?.id || res?.merchant?.merchant_id || "merchant";
+        const apiKey = res?.data?.apiKey || res?.merchant?.api_key || "";
+        showNotice(`Created ${createdId}${apiKey ? ` • API Key: ${apiKey}` : ""}`);
       } catch (err) { showNotice(err.message, true); }
     });
 
@@ -699,7 +749,9 @@
             password: document.getElementById("adminPassword").value
           })
         });
-        localStorage.setItem(ADMIN_TOKEN_KEY, res.data.token);
+        const token = res?.token || res?.data?.token || "";
+        if (!token) throw new Error(res?.error || res?.message || "Missing admin session token.");
+        localStorage.setItem(ADMIN_TOKEN_KEY, token);
         loginView.classList.add("hidden");
         portalView.classList.remove("hidden");
         await loadAdminOverview();
