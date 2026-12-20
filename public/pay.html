@@ -56,250 +56,89 @@
       gap: 12px;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
+    .brand { display: flex; align-items: center; gap: 10px; }
     .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      background: var(--accent);
-      box-shadow: 0 0 12px var(--accent);
+      width: 10px; height: 10px; border-radius: 999px;
+      background: var(--accent); box-shadow: 0 0 12px var(--accent);
     }
-
-    .brand-title {
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: 0.01em;
-    }
-
-    .brand-sub {
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .brand-title { font-size: 15px; font-weight: 700; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
 
     .status-pill {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 5px 10px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      background: rgba(245, 158, 11, 0.16);
-      color: #fbbf24;
+      font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      background: rgba(245, 158, 11, 0.16); color: #fbbf24;
       border: 1px solid rgba(245, 158, 11, 0.3);
     }
+    .status-pill.paid { background: rgba(34, 197, 94, 0.16); color: #4ade80; border-color: rgba(34, 197, 94, 0.35); }
+    .status-pill.failed { background: rgba(239, 68, 68, 0.16); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }
 
-    .status-pill.paid {
-      background: rgba(34, 197, 94, 0.16);
-      color: #4ade80;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    .status-pill.failed {
-      background: rgba(239, 68, 68, 0.16);
-      color: #f87171;
-      border-color: rgba(239, 68, 68, 0.35);
-    }
-
-    .body {
-      padding: 20px;
-    }
+    .body { padding: 20px; }
 
     .amount-box {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px;
-      text-align: center;
-      margin-bottom: 18px;
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px; text-align: center; margin-bottom: 14px;
     }
-
-    .amount-label {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-
-    .amount-value {
-      font-size: 34px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #ffffff;
-    }
-
+    .amount-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .amount-value { font-size: 34px; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }
+    .amount-note { margin-top: 6px; font-size: 12px; color: #fbbf24; display: none; }
     .order-meta {
-      margin-top: 8px;
-      font-size: 12px;
-      color: var(--muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      word-break: break-all;
+      margin-top: 8px; font-size: 12px; color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all;
     }
 
     .qr-card {
-      background: #ffffff;
-      color: #0f172a;
-      border-radius: 16px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      margin-bottom: 14px;
+      background: #ffffff; color: #0f172a; border-radius: 16px; padding: 14px;
+      display: flex; flex-direction: column; align-items: center; margin-bottom: 14px;
     }
-
-    .qr-card canvas {
-      width: 196px;
-      height: 196px;
-      display: block;
-    }
-
-    .qr-caption {
-      margin-top: 10px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #334155;
-      text-align: center;
-    }
+    .qr-card img { width: 196px; height: 196px; display: block; border-radius: 8px; }
+    .qr-caption { margin-top: 8px; font-size: 12px; font-weight: 600; color: #334155; text-align: center; }
 
     .upi-copy-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 12px;
-      margin-bottom: 14px;
-      font-size: 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; margin-bottom: 14px; font-size: 13px;
+    }
+    .upi-id-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #e2e8f0;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
 
-    .upi-id-text {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: #e2e8f0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+    .app-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 
     .btn {
-      width: 100%;
-      border: 0;
-      border-radius: 12px;
-      padding: 13px 16px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform 0.08s ease, opacity 0.15s ease;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
+      width: 100%; border: 0; border-radius: 12px; padding: 12px 14px;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       text-decoration: none;
     }
-
-    .btn:active { transform: scale(0.99); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-app { background: var(--card-2); color: #f8fafc; border: 1px solid var(--border); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-dark)); color: #052e16; margin-bottom: 10px; }
+    .btn-secondary { background: var(--blue); color: #ffffff; }
+    .btn-ghost-sm { width: auto; padding: 6px 10px; font-size: 12px; border-radius: 8px; background: rgba(148, 163, 184, 0.15); color: var(--text); }
 
-    .btn-primary {
-      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
-      color: #052e16;
-      margin-bottom: 10px;
-    }
-
-    .btn-secondary {
-      background: var(--blue);
-      color: #ffffff;
-    }
-
-    .btn-ghost-sm {
-      width: auto;
-      padding: 6px 10px;
-      font-size: 12px;
-      border-radius: 8px;
-      background: rgba(148, 163, 184, 0.15);
-      color: var(--text);
-    }
-
-    .divider {
-      height: 1px;
-      background: var(--border);
-      margin: 18px 0;
-    }
+    .divider { height: 1px; background: var(--border); margin: 18px 0; }
 
     .utr-box {
-      background: rgba(255, 255, 255, 0.02);
-      border: 1px dashed rgba(148, 163, 184, 0.28);
-      border-radius: 14px;
-      padding: 14px;
+      background: rgba(255, 255, 255, 0.02); border: 1px dashed rgba(148, 163, 184, 0.28);
+      border-radius: 14px; padding: 14px;
     }
-
-    .utr-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-
-    .utr-title {
-      font-size: 13px;
-      font-weight: 700;
-    }
-
-    .optional-tag {
-      font-size: 11px;
-      color: #93c5fd;
-      background: rgba(59, 130, 246, 0.15);
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-weight: 600;
-    }
-
-    .utr-help {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 10px;
-      line-height: 1.45;
-    }
-
+    .utr-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .utr-title { font-size: 13px; font-weight: 700; }
+    .optional-tag { font-size: 11px; color: #93c5fd; background: rgba(59, 130, 246, 0.15); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    .utr-help { font-size: 12px; color: var(--muted); margin-bottom: 10px; line-height: 1.45; }
     .utr-input {
-      width: 100%;
-      padding: 11px 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 14px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      margin-bottom: 10px;
+      width: 100%; padding: 11px 12px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.25); background: var(--bg); color: var(--text);
+      font-size: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-bottom: 10px;
     }
 
-    .utr-input:focus {
-      outline: 2px solid rgba(59, 130, 246, 0.45);
-      border-color: var(--blue);
-    }
-
-    .msg {
-      margin-top: 10px;
-      font-size: 12px;
-      line-height: 1.45;
-      min-height: 18px;
-    }
-
+    .msg { margin-top: 10px; font-size: 12px; line-height: 1.45; min-height: 18px; }
     .msg.ok { color: #4ade80; }
     .msg.err { color: #f87171; }
     .msg.info { color: #93c5fd; }
-
-    .footer-note {
-      margin-top: 14px;
-      text-align: center;
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .footer-note { margin-top: 14px; text-align: center; font-size: 11px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -319,11 +158,12 @@
       <div class="amount-box">
         <div class="amount-label">Amount to Pay</div>
         <div class="amount-value" id="amountText">₹0.00</div>
+        <div class="amount-note" id="amountNote"></div>
         <div class="order-meta" id="orderMeta">Order: -</div>
       </div>
 
-      <div class="qr-card">
-        <canvas id="qrCanvas" width="220" height="220" aria-label="UPI Payment QR Code"></canvas>
+      <div class="qr-card" id="qrCard">
+        <img id="qrImg" alt="UPI Payment QR Code" />
         <div class="qr-caption">Scan with GPay, PhonePe, Paytm, BHIM, or any UPI app</div>
       </div>
 
@@ -332,7 +172,16 @@
         <button type="button" class="btn btn-ghost-sm" id="copyUpiBtn">Copy UPI</button>
       </div>
 
-      <a id="upiIntentBtn" href="#" class="btn btn-primary">Pay via UPI App (Intent)</a>
+      <div class="app-grid">
+        <a id="paytmBtn" href="#" class="btn btn-app">Paytm</a>
+        <a id="phonepeBtn" href="#" class="btn btn-app">PhonePe</a>
+        <a id="gpayBtn" href="#" class="btn btn-app">G Pay</a>
+        <a id="upiIntentBtn" href="#" class="btn btn-app">Any UPI</a>
+      </div>
+
+      <a id="fallbackLinkBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="display:none;">
+        Open Payment Link
+      </a>
 
       <div class="divider"></div>
 
@@ -342,25 +191,14 @@
           <span class="optional-tag">Optional</span>
         </div>
         <p class="utr-help">
-          You don't have to enter a UTR to complete payment—status updates automatically. If you already paid, entering the 12-digit UTR can help match your payment faster.
+          Status updates automatically via UwinPay callback and query. Submitting a UTR is optional and only saves a reference.
         </p>
-        <input
-          id="utrInput"
-          type="text"
-          class="utr-input"
-          placeholder="Optional: e.g. 435198274610"
-          maxlength="24"
-          autocomplete="off"
-        />
-        <button type="button" id="submitUtrBtn" class="btn btn-secondary">
-          Submit UTR (Optional)
-        </button>
+        <input id="utrInput" type="text" class="utr-input" placeholder="Optional: e.g. 435198274610" maxlength="24" autocomplete="off" />
+        <button type="button" id="submitUtrBtn" class="btn btn-secondary">Submit UTR (Optional)</button>
         <div id="feedbackMsg" class="msg info">Waiting for payment confirmation...</div>
       </section>
 
-      <div class="footer-note">
-        Do not close until status shows <strong>PAID</strong>.
-      </div>
+      <div class="footer-note">Do not close until status shows <strong>PAID</strong>.</div>
     </div>
   </main>
 
@@ -368,104 +206,77 @@
     const params = new URLSearchParams(window.location.search);
     const cfg = window.__CHECKOUT_DATA__ || {};
 
-    const orderId = cfg.order_id || params.get("order_id") || "ORD_DEMO_001";
-    const amountNum = Number(cfg.amount || params.get("amount") || 100);
-    const upiId = (cfg.upi_id || params.get("upi_id") || "novopay@upi").trim();
-    const merchantName = (cfg.merchant_name || params.get("merchant_name") || "NovoPay Checkout").trim();
-    const note = (cfg.note || params.get("note") || orderId).trim();
-    const statusUrl = cfg.status_url || `/api/order-status/${encodeURIComponent(orderId)}`;
-    const utrSubmitUrl = cfg.utr_submit_url || `/api/orders/${encodeURIComponent(orderId)}/utr`;
+    const orderId = cfg.order_id || params.get("order_id") || "";
+    const statusUrl = cfg.status_url || (orderId ? `/api/h2h/order/${encodeURIComponent(orderId)}` : "");
+    const utrSubmitUrl = cfg.utr_submit_url || (orderId ? `/api/orders/${encodeURIComponent(orderId)}/utr` : "");
 
-    const formattedAmount = Number.isFinite(amountNum) && amountNum > 0 ? amountNum.toFixed(2) : "0.00";
-    const upiIntentUrl =
-      `upi://pay?pa=${encodeURIComponent(upiId)}` +
-      `&pn=${encodeURIComponent(merchantName)}` +
-      `&am=${encodeURIComponent(formattedAmount)}` +
-      `&cu=INR` +
-      `&tn=${encodeURIComponent(note)}`;
+    let activeUpiIntent = "";
+    let activeVpa = (cfg.upi_id || cfg.upi_vpa || params.get("upi_id") || "novopay@upi").trim();
 
-    document.getElementById("merchantName").textContent = merchantName;
-    document.getElementById("amountText").textContent = `₹${formattedAmount}`;
-    document.getElementById("orderMeta").textContent = `Order ID: ${orderId}`;
-    document.getElementById("upiIdText").textContent = upiId;
-    document.getElementById("upiIntentBtn").href = upiIntentUrl;
-
-    function drawQrFallback(canvas, text) {
-      const ctx = canvas.getContext("2d");
-      const size = canvas.width;
-      const cells = 29;
-      const pad = 14;
-      const cellSize = (size - pad * 2) / cells;
-
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, size, size);
-
-      let h1 = 2166136261;
-      let h2 = 1315423911;
-      for (let i = 0; i < text.length; i++) {
-        const ch = text.charCodeAt(i);
-        h1 ^= ch;
-        h1 = Math.imul(h1, 16777619);
-        h2 = Math.imul(h2 ^ ch, 2654435761);
-      }
-
-      const grid = Array.from({ length: cells }, () => Array(cells).fill(false));
-
-      function drawFinder(r0, c0) {
-        for (let r = -1; r <= 7; r++) {
-          for (let c = -1; c <= 7; c++) {
-            const rr = r0 + r;
-            const cc = c0 + c;
-            if (rr < 0 || rr >= cells || cc < 0 || cc >= cells) continue;
-            const onBorder = r === 0 || r === 6 || c === 0 || c === 6;
-            const inCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-            grid[rr][cc] = onBorder || inCenter;
-          }
-        }
-      }
-
-      drawFinder(0, 0);
-      drawFinder(0, cells - 7);
-      drawFinder(cells - 7, 0);
-
-      for (let r = 0; r < cells; r++) {
-        for (let c = 0; c < cells; c++) {
-          const inFinderArea =
-            (r < 8 && c < 8) ||
-            (r < 8 && c >= cells - 8) ||
-            (r >= cells - 8 && c < 8);
-          if (inFinderArea) continue;
-
-          const mix = (h1 ^ Math.imul(r + 1, 374761393) ^ Math.imul(c + 1, 668265263) ^ (h2 >>> (r % 16))) >>> 0;
-          grid[r][c] = (mix & 1) === 1;
-        }
-      }
-
-      ctx.fillStyle = "#0f172a";
-      for (let r = 0; r < cells; r++) {
-        for (let c = 0; c < cells; c++) {
-          if (grid[r][c]) {
-            ctx.fillRect(
-              Math.round(pad + c * cellSize),
-              Math.round(pad + r * cellSize),
-              Math.ceil(cellSize),
-              Math.ceil(cellSize)
-            );
-          }
-        }
-      }
+    function extractIntentAmount(intent) {
+      if (!intent) return "";
+      const m = String(intent).match(/[?&]am=([^&]+)/i);
+      return m ? decodeURIComponent(m[1]).trim() : "";
     }
 
-    drawQrFallback(document.getElementById("qrCanvas"), upiIntentUrl);
+    function applyOrderView(order = {}) {
+      const id = order.order_id || orderId || "—";
+      const orderAmt = Number(order.amount ?? cfg.amount ?? params.get("amount") ?? 0);
+      const intent = String(order.external_upi_intent || order.external_reference || cfg.upi_intent || "").trim();
+      const intentAmt = extractIntentAmount(intent);
+      const payableAmt = intentAmt || (Number.isFinite(orderAmt) && orderAmt > 0 ? orderAmt.toFixed(2) : "0.00");
 
-    document.getElementById("copyUpiBtn").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(upiId);
-        setMsg(`Copied UPI ID: ${upiId}`, "ok");
-      } catch {
-        setMsg(`UPI ID: ${upiId}`, "info");
+      const merchantName = (order.merchant_name || cfg.merchant_name || params.get("merchant_name") || "NovoPay Checkout").trim();
+      const vpa = String(order.upi_vpa || activeVpa || "novopay@upi").trim();
+      activeVpa = vpa;
+
+      const fallbackIntent =
+        intent ||
+        `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(merchantName)}&tr=${encodeURIComponent(id)}&am=${encodeURIComponent(payableAmt)}&cu=INR`;
+      activeUpiIntent = fallbackIntent;
+
+      document.getElementById("merchantName").textContent = merchantName;
+      document.getElementById("amountText").textContent = `₹${payableAmt}`;
+      document.getElementById("orderMeta").textContent = `Order ID: ${id}`;
+      document.getElementById("upiIdText").textContent = vpa;
+
+      const noteEl = document.getElementById("amountNote");
+      if (intentAmt && Number.isFinite(orderAmt) && Number(intentAmt) !== orderAmt) {
+        noteEl.textContent = `Provider payable amount: ₹${intentAmt} (Order: ₹${orderAmt.toFixed(2)})`;
+        noteEl.style.display = "block";
+      } else {
+        noteEl.style.display = "none";
       }
-    });
+
+      document.getElementById("paytmBtn").href = order.paytm_url || fallbackIntent;
+      document.getElementById("phonepeBtn").href = order.phonepe_url || fallbackIntent;
+      document.getElementById("gpayBtn").href = order.gpay_url || fallbackIntent;
+      document.getElementById("upiIntentBtn").href = fallbackIntent;
+
+      const extUrl = String(order.external_payment_url || "").trim();
+      const fallbackBtn = document.getElementById("fallbackLinkBtn");
+      if (/^https?:\/\//i.test(extUrl)) {
+        fallbackBtn.href = extUrl;
+        fallbackBtn.style.display = "inline-flex";
+      } else {
+        fallbackBtn.style.display = "none";
+      }
+
+      // Real scannable QR image via quickchart/qrserver if desired, else hide canvas-fake QR
+      const qrImg = document.getElementById("qrImg");
+      const qrCard = document.getElementById("qrCard");
+      if (order.qr_url) {
+        qrImg.src = order.qr_url;
+        qrCard.style.display = "flex";
+      } else if (fallbackIntent) {
+        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(fallbackIntent)}`;
+        qrCard.style.display = "flex";
+      } else {
+        qrCard.style.display = "none";
+      }
+
+      return setStatus(order.status, order.utr);
+    }
 
     function setMsg(text, type = "info") {
       const el = document.getElementById("feedbackMsg");
@@ -473,14 +284,14 @@
       el.className = `msg ${type}`;
     }
 
-    function setStatus(status) {
+    function setStatus(status, utr = "") {
       const st = String(status || "PENDING").toUpperCase();
       const badge = document.getElementById("statusBadge");
       badge.textContent = st;
       badge.className = "status-pill";
       if (st === "PAID" || st === "SUCCESS" || st === "COMPLETED") {
         badge.classList.add("paid");
-        setMsg("Payment confirmed (PAID). You can return to the app.", "ok");
+        setMsg(utr ? `Payment confirmed (PAID) • UTR: ${utr}` : "Payment confirmed (PAID).", "ok");
         return true;
       }
       if (st === "FAILED" || st === "EXPIRED" || st === "CANCELLED") {
@@ -491,13 +302,21 @@
       return false;
     }
 
+    document.getElementById("copyUpiBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(activeVpa);
+        setMsg(`Copied UPI ID: ${activeVpa}`, "ok");
+      } catch {
+        setMsg(`UPI ID: ${activeVpa}`, "info");
+      }
+    });
+
     document.getElementById("submitUtrBtn").addEventListener("click", async () => {
       const utr = document.getElementById("utrInput").value.trim();
-      if (!utr) {
-        setMsg("UTR is optional—no UTR entered. Automatic payment check is still active.", "info");
+      if (!utr || !utrSubmitUrl) {
+        setMsg("UTR is optional; automatic payment check is active.", "info");
         return;
       }
-
       const btn = document.getElementById("submitUtrBtn");
       btn.disabled = true;
       try {
@@ -508,12 +327,12 @@
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok !== false) {
-          setMsg(`UTR (${utr}) submitted for verification. Status will update automatically.`, "ok");
+          setMsg(`UTR (${utr}) saved. Final PAID status comes from UwinPay.`, "ok");
         } else {
-          setMsg(data.error || "Could not submit UTR right now; automatic check continues.", "err");
+          setMsg(data.error || "Could not submit UTR right now.", "err");
         }
       } catch {
-        setMsg("Network error submitting UTR; automatic payment check continues.", "err");
+        setMsg("Network error submitting UTR.", "err");
       } finally {
         btn.disabled = false;
       }
@@ -521,22 +340,21 @@
 
     let pollTimer = null;
     async function pollStatus() {
+      if (!statusUrl) return;
       try {
         const res = await fetch(statusUrl, { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          const st = data?.order?.status || data?.status;
-          if (st && setStatus(st) && pollTimer) {
-            clearInterval(pollTimer);
-          }
+        if (!res.ok) return;
+        const json = await res.json();
+        const order = json?.data || json?.order || json;
+        if (order && applyOrderView(order) && pollTimer) {
+          clearInterval(pollTimer);
         }
-      } catch {
-        // Silent retry on transient network error
-      }
+      } catch {}
     }
 
+    applyOrderView(cfg);
     pollStatus();
     pollTimer = setInterval(pollStatus, 4000);
   </script>
 </body>
-  </html>
+</html>
