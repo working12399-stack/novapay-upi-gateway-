@@ -124,7 +124,7 @@ function normalizePem(keyStr, kind) {
           ...(hasSpkiPublic ? [`-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`] : []),
           ...(hasPkcs1Public ? [`-----BEGIN RSA PUBLIC KEY-----\n${wrapped}\n-----END RSA PUBLIC KEY-----`] : []),
           `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`,
-          `-----BEGIN RSA PUBLIC KEY-----\n${wrapped}\n-----END RSA PUBLIC KEY-----`
+          `-----BEGIN RSA PRIVATE KEY-----\n${wrapped}\n-----END RSA PRIVATE KEY-----`
         ];
 
   let lastErr = "invalid_pem";
@@ -459,27 +459,55 @@ function verifyUwinpaySignature(payload) {
 
 function parseUwinpayExtraAndUpi(referenceStr, extraStr, dataObj = {}) {
   let extraObj = {};
-  if (typeof extraStr === "string" && extraStr.trim()) {
-    try {
-      const parsed = JSON.parse(extraStr);
-      if (parsed && typeof parsed === "object") extraObj = parsed;
-    } catch (_) {}
-  } else if (extraStr && typeof extraStr === "object") {
-    extraObj = extraStr;
+  let rawExtra = extraStr;
+  for (let i = 0; i < 3; i++) {
+    if (typeof rawExtra === "string" && rawExtra.trim()) {
+      try {
+        const parsed = JSON.parse(rawExtra);
+        if (typeof parsed === "string") {
+          rawExtra = parsed;
+          continue;
+        }
+        if (parsed && typeof parsed === "object") {
+          extraObj = parsed;
+          break;
+        }
+      } catch (_) {
+        break;
+      }
+    } else if (rawExtra && typeof rawExtra === "object") {
+      extraObj = rawExtra;
+      break;
+    }
   }
 
   const ref = String(referenceStr || "").trim();
-  const paytmUrl = String(extraObj.paytm || extraObj.paytm_url || "").trim();
-  const phonepeUrl = String(extraObj.phonepe || extraObj.phonepe_url || "").trim();
+  const paytmUrl = String(
+    extraObj.paytm || extraObj.paytm_url || extraObj.paytmLink || dataObj.paytm_url || ""
+  ).trim();
+  const phonepeUrl = String(
+    extraObj.phonepe || extraObj.phonepe_url || extraObj.phonepeLink || dataObj.phonepe_url || ""
+  ).trim();
   const gpayUrl = String(
-    extraObj.gpay || extraObj.gpay_url || extraObj.googlepay || dataObj.gpay_url || ""
+    extraObj.gpay ||
+      extraObj.gpay_url ||
+      extraObj.googlepay ||
+      extraObj.google_pay ||
+      dataObj.gpay_url ||
+      ""
   ).trim();
   const upiIntent = ref.startsWith("upi://")
     ? ref
-    : String(extraObj.upi_intent || extraObj.upi_url || dataObj.upi_intent || "").trim();
+    : String(
+        extraObj.upi_intent ||
+          extraObj.upi_url ||
+          extraObj.upi ||
+          dataObj.upi_intent ||
+          ""
+      ).trim();
 
   let parsedVpa = String(
-    extraObj.upi_id || extraObj.upi || extraObj.vpa || dataObj.upi_id || dataObj.vpa || ""
+    extraObj.upi_id || extraObj.vpa || dataObj.upi_id || dataObj.vpa || ""
   ).trim();
 
   if (!parsedVpa && upiIntent) {
@@ -500,6 +528,19 @@ function parseUwinpayExtraAndUpi(referenceStr, extraStr, dataObj = {}) {
     gpay_url: gpayUrl,
     extra_parsed: extraObj
   };
+}
+
+function toAndroidIntent(url, pkg, fallbackUrl) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  if (raw.startsWith("intent://")) return raw;
+  if (!raw.startsWith("upi://")) return raw;
+  const rest = raw.slice("upi://".length);
+  const pkgPart = pkg ? `package=${pkg};` : "";
+  const fbPart = fallbackUrl
+    ? `S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};`
+    : "";
+  return `intent://${rest}#Intent;scheme=upi;${pkgPart}${fbPart}end`;
 }
 
 async function resolvePaymentOption(merchantId = "MERCH_DEFAULT", slotId = "") {
@@ -622,6 +663,7 @@ async function createUwinpayOrder({
 
   return {
     external_order_no: String(d?.order_no || d?.orderNo || orderId),
+    external_amount: d?.amount !== undefined && d?.amount !== null ? String(d.amount).trim() : "",
     payment_url: paymentUrl,
     reference: String(d?.reference || "").trim(),
     upi_intent: parsed.upi_intent,
@@ -928,6 +970,7 @@ async function createOrderRecord({
   const order = {
     order_id: orderId,
     external_order_no: ext?.external_order_no || "",
+    external_amount: ext?.external_amount || "",
     external_payment_url: ext?.payment_url || "",
     external_reference: ext?.reference || "",
     external_upi_intent: ext?.upi_intent || "",
@@ -1306,24 +1349,30 @@ app.get("/pay", async (req, res) => {
   }
 
   const amountStr = Number(order.amount || 0).toFixed(2);
+  const extAmountStr = order.external_amount ? Number(order.external_amount).toFixed(2) : "";
   const vpa = order.upi_vpa || DEFAULT_UPI_ID;
   const upiQuery = new URLSearchParams({
     pa: vpa,
     pn: MERCHANT_DISPLAY_NAME,
     tr: order.order_id,
     tn: `Order ${order.order_id}`,
-    am: amountStr,
+    am: extAmountStr || amountStr,
     cu: "INR"
   }).toString();
-
-  const paytmHref = order.paytm_url || `paytmmp://pay?${upiQuery}`;
-  const phonepeHref = order.phonepe_url || `phonepe://pay?${upiQuery}`;
-  const gpayHref = order.gpay_url || `tez://upi/pay?${upiQuery}`;
-  const otherHref = order.external_upi_intent || `upi://pay?${upiQuery}`;
 
   const externalPaymentUrl = String(order.external_payment_url || "").trim();
   const isHttpCheckout = /^https?:\/\//i.test(externalPaymentUrl);
   const safeExternalUrl = escapeHtmlAttr(externalPaymentUrl);
+  const fallbackIntent = order.external_upi_intent || `upi://pay?${upiQuery}`;
+
+  const rawPaytm = order.paytm_url || (order.external_upi_intent ? toAndroidIntent(order.external_upi_intent, "net.one97.paytm", externalPaymentUrl) : `paytmmp://pay?${upiQuery}`);
+  const rawPhonepe = order.phonepe_url || (order.external_upi_intent ? toAndroidIntent(order.external_upi_intent, "com.phonepe.app", externalPaymentUrl) : `phonepe://pay?${upiQuery}`);
+  const rawGpay = order.gpay_url || (order.external_upi_intent ? toAndroidIntent(order.external_upi_intent, "com.google.android.apps.nbu.paisa.user", externalPaymentUrl) : `tez://upi/pay?${upiQuery}`);
+  const rawOther = order.external_upi_intent || `upi://pay?${upiQuery}`;
+
+  const hasDirectUpi = Boolean(
+    order.external_upi_intent || order.paytm_url || order.phonepe_url || order.gpay_url
+  );
 
   const statusUpper = String(order.status || "PENDING").toUpperCase();
   const isPaid = statusUpper === "PAID" || statusUpper === "SUCCESS";
@@ -1333,33 +1382,8 @@ app.get("/pay", async (req, res) => {
       ? "badge-failed"
       : "badge-pending";
 
-  const paymentBodyHtml = isHttpCheckout
+  const paymentBodyHtml = hasDirectUpi
     ? `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
-        <div class="method-title" style="margin:0;">Complete payment below</div>
-        <a href="${safeExternalUrl}" target="_blank" rel="noopener noreferrer"
-           style="font-size:12px;color:#4a73f3;text-decoration:none;font-weight:600;">
-          Open full tab
-        </a>
-      </div>
-      <iframe
-        id="payFrame"
-        src="${safeExternalUrl}"
-        style="width:100%;height:540px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;"
-        allow="payment *"
-        referrerpolicy="no-referrer-when-downgrade"
-      ></iframe>
-      <div id="frameFallback" style="display:none;margin-top:12px;text-align:center;">
-        <p style="font-size:13px;color:#6b7280;margin-bottom:10px;">
-          This payment page blocks embedded frames.
-        </p>
-        <a href="${safeExternalUrl}" target="_blank" rel="noopener noreferrer"
-           style="display:inline-block;background:#4a73f3;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:600;">
-          Continue to Payment
-        </a>
-      </div>
-    `
-    : `
       <div class="method-title">Choose a payment method to pay</div>
       <div class="grid">
         <button class="upi-btn" type="button" onclick="openUpi('paytm')"><span style="color:#002e6e;">Paytm</span><span>&gt;</span></button>
@@ -1367,7 +1391,34 @@ app.get("/pay", async (req, res) => {
         <button class="upi-btn" type="button" onclick="openUpi('gpay')"><span style="color:#1a73e8;">G Pay</span><span>&gt;</span></button>
         <button class="upi-btn" type="button" onclick="openUpi('other')"><span>Any UPI</span><span>&gt;</span></button>
       </div>
-    `;
+      ${
+        extAmountStr && extAmountStr !== amountStr
+          ? `<div style="margin-top:10px;font-size:12px;color:#b45309;text-align:center;">Provider payable amount: ₹ ${escapeHtmlAttr(extAmountStr)}</div>`
+          : ""
+      }
+    `
+    : isHttpCheckout
+      ? `
+        <div class="method-title">UPI deeplink not returned for this order</div>
+        <a href="${safeExternalUrl}" target="_blank" rel="noopener noreferrer"
+           style="display:block;text-align:center;background:#4a73f3;color:#fff;padding:14px 16px;border-radius:12px;text-decoration:none;font-weight:600;">
+          Open Payment Link
+        </a>
+        ${
+          extAmountStr && extAmountStr !== amountStr
+            ? `<div style="margin-top:10px;font-size:12px;color:#b45309;text-align:center;">Provider payable amount: ₹ ${escapeHtmlAttr(extAmountStr)}</div>`
+            : ""
+        }
+      `
+      : `
+        <div class="method-title">Choose a payment method to pay</div>
+        <div class="grid">
+          <button class="upi-btn" type="button" onclick="openUpi('paytm')"><span style="color:#002e6e;">Paytm</span><span>&gt;</span></button>
+          <button class="upi-btn" type="button" onclick="openUpi('phonepe')"><span style="color:#5f259f;">PhonePe</span><span>&gt;</span></button>
+          <button class="upi-btn" type="button" onclick="openUpi('gpay')"><span style="color:#1a73e8;">G Pay</span><span>&gt;</span></button>
+          <button class="upi-btn" type="button" onclick="openUpi('other')"><span>Any UPI</span><span>&gt;</span></button>
+        </div>
+      `;
 
   return res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
@@ -1436,27 +1487,16 @@ app.get("/pay", async (req, res) => {
   <script>
     const orderId = ${JSON.stringify(order.order_id)};
     const urls = {
-      paytm: ${JSON.stringify(paytmHref)},
-      phonepe: ${JSON.stringify(phonepeHref)},
-      gpay: ${JSON.stringify(gpayHref)},
-      other: ${JSON.stringify(otherHref)}
+      paytm: ${JSON.stringify(rawPaytm)},
+      phonepe: ${JSON.stringify(rawPhonepe)},
+      gpay: ${JSON.stringify(rawGpay)},
+      other: ${JSON.stringify(rawOther)},
+      fallbackUpi: ${JSON.stringify(fallbackIntent)}
     };
 
     function openUpi(app) {
-      const target = urls[app] || urls.other;
+      const target = urls[app] || urls.other || urls.fallbackUpi;
       if (target) window.location.href = target;
-    }
-
-    const payFrame = document.getElementById("payFrame");
-    if (payFrame) {
-      let loaded = false;
-      payFrame.addEventListener("load", () => { loaded = true; });
-      setTimeout(() => {
-        if (!loaded) {
-          const fb = document.getElementById("frameFallback");
-          if (fb) fb.style.display = "block";
-        }
-      }, 4000);
     }
 
     let pollTimer = null;
