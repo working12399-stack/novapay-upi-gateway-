@@ -11,13 +11,16 @@ const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.join(__dirname, "public");
 
 const app = express();
-app.use(express.json({ limit: "2mb" }));
-app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+app.use(express.json({ limit: "5mb" }));
+app.use(express.urlencoded({ extended: true, limit: "5mb" }));
 
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Headers", "Content-Type, x-api-key, Authorization");
-  res.header("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+  res.header("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS");
+  res.header(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, x-api-key, x-admin-key, x-merchant-token, x-webhook-signature"
+  );
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
@@ -37,6 +40,15 @@ const UWINPAY_MERCHANT_CODE_DEFAULT = "900851";
 const UWINPAY_BASE_URL_DEFAULT = "https://in-v2.uwinpay.com";
 
 const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
+const SESSION_SECRET = (
+  process.env.SESSION_SECRET ||
+  process.env.MERCHANT_AUTH_SECRET ||
+  crypto.randomBytes(24).toString("hex")
+).trim();
+const ADMIN_PASSKEY = (process.env.ADMIN_PASSKEY || "").trim();
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@novapay.local").trim().toLowerCase();
+const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || "Admin@12345").trim();
+
 const UWINPAY_PRIVATE_KEY_RAW = (process.env.UWINPAY_PRIVATE_KEY || "").trim();
 const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
 
@@ -47,12 +59,6 @@ const DEFAULT_GATEWAY_URL = (
 )
   .trim()
   .replace(/\/+$/, "");
-const DEFAULT_WEBHOOK_URL = (
-  process.env.WEBHOOK_URL || "https://novapay-webhook.onrender.com/webhooks/novapay"
-).trim();
-const DEFAULT_PAYOUT_WEBHOOK_URL = (
-  process.env.PAYOUT_WEBHOOK_URL || DEFAULT_WEBHOOK_URL
-).trim();
 
 const UWINPAY_BASE_URL = (process.env.UWINPAY_BASE_URL || UWINPAY_BASE_URL_DEFAULT)
   .trim()
@@ -78,44 +84,14 @@ const EXTERNAL_REDIRECT_DIRECT =
 const ALLOW_UWINPAY_FALLBACK =
   process.env.ALLOW_UWINPAY_FALLBACK === undefined ||
   String(process.env.ALLOW_UWINPAY_FALLBACK).trim() === ""
-    ? true
+    ? false
     : String(process.env.ALLOW_UWINPAY_FALLBACK).trim().toLowerCase() === "true";
 
 const ENFORCE_UWINPAY_CALLBACK_SIG =
   String(process.env.ENFORCE_UWINPAY_CALLBACK_SIG || "false").trim().toLowerCase() === "true";
 
-// Portal Auth Config
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@novapay.local").trim().toLowerCase();
-const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || "Admin@12345").trim();
-const ADMIN_TOKEN = (process.env.ADMIN_TOKEN || "").trim();
-
-const MERCHANT_EMAIL = (process.env.MERCHANT_EMAIL || "merchant@novapay.local").trim().toLowerCase();
-const MERCHANT_PASSWORD = (process.env.MERCHANT_PASSWORD || "Merchant@12345").trim();
-const DEFAULT_MERCHANT_ID = (process.env.DEFAULT_MERCHANT_ID || "MERCH_MXRXPM2W").trim();
-const DEFAULT_MERCHANT_API_KEY = (process.env.DEFAULT_MERCHANT_API_KEY || "mk_live_novapay_demo").trim();
-
-const SESSION_SECRET =
-  (process.env.SESSION_SECRET || WEBHOOK_SECRET || crypto.randomBytes(24).toString("hex")).trim();
-
-function signSessionToken(payload) {
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url");
-  return `${body}.${sig}`;
-}
-
-function verifySessionToken(token) {
-  if (!token || !token.includes(".")) return null;
-  const [body, sig] = token.split(".");
-  const expected = crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url");
-  if (sig.length !== expected.length) return null;
-  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-    if (parsed.exp && Date.now() > parsed.exp) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+function hashPassword(plain) {
+  return crypto.createHash("sha256").update(String(plain)).digest("hex");
 }
 
 function escapeHtmlAttr(val) {
@@ -187,13 +163,10 @@ function resolveUwinpayEndpoint(pathOrUrl) {
   return `${UWINPAY_BASE_URL}${raw.startsWith("/") ? raw : `/${raw}`}`;
 }
 
-function getWebhookOrigin() {
-  try {
-    const u = new URL(DEFAULT_WEBHOOK_URL);
-    return `${u.protocol}//${u.host}`;
-  } catch {
-    return DEFAULT_WEBHOOK_URL.replace(/\/webhooks\/novapay\/?$/, "").replace(/\/+$/, "");
-  }
+function getRequestBaseUrl(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").trim();
+  return host ? `${proto}://${host}`.replace(/\/+$/, "") : DEFAULT_GATEWAY_URL;
 }
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
@@ -206,126 +179,120 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
   }
 }
 
-function validateBankPayoutInput({ account_number, account_code, amount }) {
-  const cleanAccount = String(account_number || "").replace(/\s+/g, "").trim();
-  const cleanIfsc = String(account_code || "").replace(/\s+/g, "").toUpperCase().trim();
-  const numericAmount = Number(amount);
-
-  if (!/^\d{9,18}$/.test(cleanAccount)) {
-    return { ok: false, error: "Invalid account_number (must be 9 to 18 digits)" };
-  }
-  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-    return { ok: false, error: "Invalid IFSC / account_code (expected 11-char format like HDFC0000123)" };
-  }
-  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-    return { ok: false, error: "Invalid amount (must be greater than 0)" };
-  }
-  return { ok: true, account_number: cleanAccount, account_code: cleanIfsc, amount: numericAmount.toFixed(2) };
+function createDefaultSlots() {
+  return [
+    { slot_id: "SLOT_1", label: "Option 1", type: "DYNAMIC_QR", upi_id: DEFAULT_UPI_ID, qr_url: "", active: true },
+    { slot_id: "SLOT_2", label: "Option 2", type: "INTENT_QR", upi_id: "", qr_url: "", active: false },
+    { slot_id: "SLOT_3", label: "Option 3", type: "DYNAMIC_QR", upi_id: "", qr_url: "", active: false },
+    { slot_id: "SLOT_4", label: "Option 4", type: "STATIC_QR", upi_id: "", qr_url: "", active: false },
+    { slot_id: "SLOT_5", label: "Option 5", type: "DYNAMIC_QR", upi_id: "", qr_url: "", active: false }
+  ];
 }
 
-function mapUwinpayPayinStatus(statusVal) {
-  const n = Number(statusVal);
-  const s = String(statusVal || "").toUpperCase();
-  if (n === 2 || ["PAID", "SUCCESS", "SUCCEEDED", "COMPLETED"].includes(s)) return "PAID";
-  if (n === -1 || ["FAILED", "FAIL", "EXPIRED", "CANCELLED"].includes(s)) return "FAILED";
-  if (n === 3 || ["EXCEPTION"].includes(s)) return "EXCEPTION";
-  return "PENDING";
+function normalizeSlots(rawSlots) {
+  const base = createDefaultSlots();
+  if (!Array.isArray(rawSlots)) return base;
+  return base.map((def, idx) => {
+    const found = rawSlots.find((s) => s && s.slot_id === def.slot_id) || rawSlots[idx];
+    if (!found) return def;
+    const upi = String(found.upi_id || "").trim();
+    const qrUrl = String(found.qr_url || "").trim();
+    const type = ["DYNAMIC_QR", "INTENT_QR", "STATIC_QR"].includes(
+      String(found.type || "").toUpperCase()
+    )
+      ? String(found.type).toUpperCase()
+      : def.type;
+    return {
+      slot_id: def.slot_id,
+      label: String(found.label || def.label).trim() || def.label,
+      type,
+      upi_id: upi,
+      qr_url: qrUrl,
+      active: Boolean(found.active) && Boolean(upi || qrUrl)
+    };
+  });
 }
 
-function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
-  const stNum = Number(statusVal);
-  const stStr = String(statusVal || "").toUpperCase();
-  const reversed = Number(isReverseVal) === 1;
-  if (reversed || ["REVERSED", "REFUNDED"].includes(stStr)) return "REVERSED";
-  if (stNum === 2 || ["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stStr)) return "SUCCESS";
-  if ([3, 4, 5].includes(stNum) || ["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stStr)) return "FAILED";
-  if (stNum === 1 || ["PROCESSING", "IN_PROCESS"].includes(stStr)) return "PROCESSING";
-  return "PENDING";
-}
+const defaultMerchant = {
+  merchant_id: (process.env.DEFAULT_MERCHANT_ID || "MERCH_DEFAULT").trim(),
+  name: "Primary Merchant",
+  login_id: (process.env.DEFAULT_MERCHANT_USER || "merchant@novapay.local").trim().toLowerCase(),
+  password_hash: hashPassword(process.env.DEFAULT_MERCHANT_PASS || "Merchant@12345"),
+  api_key: (process.env.DEFAULT_MERCHANT_API_KEY || "mk_live_novapay_demo").trim(),
+  webhook_secret: WEBHOOK_SECRET,
+  callback_url: (process.env.MERCHANT_CALLBACK_URL || "").trim(),
+  payment_mode: "ROTATE_ALL",
+  fee_percent: 0,
+  balance: 0,
+  active: true,
+  created_at: new Date().toISOString()
+};
 
-// Persistent state maps
 const DATA_FILE = path.resolve((process.env.ORDERS_FILE || "./orders.json").trim());
 const PAYOUTS_FILE = path.resolve((process.env.PAYOUTS_FILE || "./payouts.json").trim());
-const PORTAL_STATE_FILE = path.resolve("./portal-state.json");
+const PORTAL_STATE_FILE = path.resolve((process.env.PORTAL_STATE_FILE || "./portal-state.json").trim());
 
 const orders = new Map();
 const payouts = new Map();
+const creditedOrders = new Set();
 const processedWebhookEvents = new Set();
 
 const portalState = {
-  merchants: [
-    {
-      id: DEFAULT_MERCHANT_ID,
-      name: "Primary Merchant",
-      email: MERCHANT_EMAIL,
-      password: MERCHANT_PASSWORD,
-      apiKey: DEFAULT_MERCHANT_API_KEY,
-      webhookUrl: DEFAULT_WEBHOOK_URL,
-      payinRatePct: 2.5,
-      payoutRatePct: 1.0,
-      payoutFlatFee: 5.0,
-      balance: 0,
-      status: "ACTIVE"
-    }
-  ],
-  providers: [
-    {
-      id: "PRV_UWINPAY",
-      name: "UwinPay Production",
-      type: "UWINPAY_RSA",
-      endpointUrl: UWINPAY_BASE_URL,
-      priority: 1,
-      enabled: true,
-      autoRoute: true
-    }
-  ],
-  settlementAccounts: {
-    collectionBank: { upiId: DEFAULT_UPI_ID, holderName: MERCHANT_DISPLAY_NAME, bankName: "", accountNumber: "", ifsc: "" },
-    payoutBank: { holderName: MERCHANT_DISPLAY_NAME, bankName: "", accountNumber: "", ifsc: "" }
-  },
+  usdtRate: Number(process.env.USDT_INR_RATE || 94),
+  slotCursor: 0,
+  paymentSlots: createDefaultSlots(),
+  merchants: [defaultMerchant],
   withdrawals: [],
-  transactions: []
+  webhookLogs: []
 };
 
 function ensureParentDir(filePath) {
   try { fs.mkdirSync(path.dirname(filePath), { recursive: true }); } catch (_) {}
 }
 
-function savePortalStateJson() {
-  try {
-    ensureParentDir(PORTAL_STATE_FILE);
-    fs.writeFileSync(PORTAL_STATE_FILE, JSON.stringify(portalState, null, 2));
-  } catch (_) {}
+function hydratePortalState(raw) {
+  if (!raw || typeof raw !== "object") return;
+  if (Number(raw.usdtRate) > 0) portalState.usdtRate = Number(raw.usdtRate);
+  if (Number.isInteger(raw.slotCursor)) portalState.slotCursor = raw.slotCursor;
+  portalState.paymentSlots = normalizeSlots(raw.paymentSlots);
+  if (Array.isArray(raw.merchants) && raw.merchants.length > 0) {
+    portalState.merchants = raw.merchants.map((m) => ({
+      ...m,
+      login_id: String(m.login_id || m.merchant_id || "").toLowerCase(),
+      password_hash: m.password_hash || hashPassword("Merchant@12345"),
+      payment_mode: m.payment_mode || "ROTATE_ALL",
+      fee_percent: Number(m.fee_percent || 0),
+      balance: Number(m.balance || 0),
+      active: m.active !== false
+    }));
+  }
+  if (Array.isArray(raw.withdrawals)) portalState.withdrawals = raw.withdrawals;
+  if (Array.isArray(raw.webhookLogs)) portalState.webhookLogs = raw.webhookLogs.slice(-300);
+  if (Array.isArray(raw.creditedOrders)) {
+    for (const id of raw.creditedOrders) creditedOrders.add(id);
+  }
 }
 
 async function persistPortalState() {
-  savePortalStateJson();
-  if (!USE_PG) return;
+  const payload = {
+    ...portalState,
+    creditedOrders: Array.from(creditedOrders)
+  };
+  if (!USE_PG) {
+    ensureParentDir(PORTAL_STATE_FILE);
+    fs.writeFileSync(PORTAL_STATE_FILE, JSON.stringify(payload, null, 2));
+    return;
+  }
   try {
     await pool.query(
       `INSERT INTO gateway_state (state_key, payload, updated_at)
        VALUES ('portal', $1::jsonb, NOW())
        ON CONFLICT (state_key) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
-      [JSON.stringify(portalState)]
+      [JSON.stringify(payload)]
     );
   } catch (err) {
     console.error("Failed to persist portal state:", err.message);
   }
-}
-
-async function recordWebhookEventOnce(eventKey) {
-  if (processedWebhookEvents.has(eventKey)) return false;
-  processedWebhookEvents.add(eventKey);
-  if (USE_PG) {
-    try {
-      const r = await pool.query(
-        `INSERT INTO webhook_events (event_key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_key`,
-        [eventKey]
-      );
-      if (r.rowCount === 0) return false;
-    } catch (_) {}
-  }
-  return true;
 }
 
 async function initStorage() {
@@ -340,8 +307,7 @@ async function initStorage() {
         for (const [k, v] of Object.entries(raw || {})) payouts.set(k, v);
       }
       if (fs.existsSync(PORTAL_STATE_FILE)) {
-        const st = JSON.parse(fs.readFileSync(PORTAL_STATE_FILE, "utf8"));
-        Object.assign(portalState, st);
+        hydratePortalState(JSON.parse(fs.readFileSync(PORTAL_STATE_FILE, "utf8")));
       }
     } catch (_) {}
     return;
@@ -377,7 +343,7 @@ async function initStorage() {
 
   for (const row of oRes.rows) orders.set(row.order_id, row.payload);
   for (const row of pRes.rows) payouts.set(row.payout_id, row.payload);
-  if (sRes.rows[0]?.payload) Object.assign(portalState, sRes.rows[0].payload);
+  if (sRes.rows[0]?.payload) hydratePortalState(sRes.rows[0].payload);
 }
 
 async function persistOrder(order) {
@@ -412,145 +378,381 @@ async function persistPayout(payout) {
   );
 }
 
+async function recordWebhookEventOnce(eventKey) {
+  if (processedWebhookEvents.has(eventKey)) return false;
+  processedWebhookEvents.add(eventKey);
+  if (USE_PG) {
+    try {
+      const r = await pool.query(
+        `INSERT INTO webhook_events (event_key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_key`,
+        [eventKey]
+      );
+      if (r.rowCount === 0) return false;
+    } catch (_) {}
+  }
+  return true;
+}
+
 function getMerchantById(id) {
-  return portalState.merchants.find((m) => m.id === id) || portalState.merchants[0];
+  return (
+    portalState.merchants.find((m) => m.merchant_id === id) ||
+    portalState.merchants[0] ||
+    defaultMerchant
+  );
 }
 
-function upsertTransactionRecord(rec) {
-  const idx = portalState.transactions.findIndex((t) => t.id === rec.id);
-  if (idx >= 0) portalState.transactions[idx] = { ...portalState.transactions[idx], ...rec };
-  else portalState.transactions.unshift(rec);
-  if (portalState.transactions.length > 1000) portalState.transactions.length = 1000;
+function pickPaymentOptionForMerchant(merchantId, requestedSlotId = "") {
+  const activeSlots = portalState.paymentSlots.filter((s) => s.active && (s.upi_id || s.qr_url));
+  const merchant = portalState.merchants.find((m) => m.merchant_id === merchantId);
+  const preferredSlot = String(
+    requestedSlotId ||
+      (merchant && merchant.payment_mode !== "ROTATE_ALL" ? merchant.payment_mode : "") ||
+      ""
+  ).trim();
+
+  if (preferredSlot) {
+    const explicit = activeSlots.find((s) => s.slot_id === preferredSlot);
+    if (explicit) return { ...explicit, upi_id: explicit.upi_id || DEFAULT_UPI_ID };
+  }
+  if (activeSlots.length > 0) {
+    const chosen = activeSlots[portalState.slotCursor % activeSlots.length];
+    portalState.slotCursor = (portalState.slotCursor + 1) % activeSlots.length;
+    return { ...chosen, upi_id: chosen.upi_id || DEFAULT_UPI_ID };
+  }
+  return {
+    slot_id: "DEFAULT",
+    label: "Default UPI",
+    type: "DYNAMIC_QR",
+    upi_id: DEFAULT_UPI_ID,
+    qr_url: "",
+    active: true
+  };
 }
 
-function getRequestBaseUrl(req) {
-  const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
-  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").trim();
-  return host ? `${proto}://${host}`.replace(/\/+$/, "") : DEFAULT_GATEWAY_URL;
+function buildBaseString(payload) {
+  return Object.keys(payload || {})
+    .filter((key) => key !== "sign" && payload[key] !== undefined && payload[key] !== null)
+    .sort()
+    .map((key) => `${key}=${typeof payload[key] === "object" ? JSON.stringify(payload[key]) : payload[key]}`)
+    .join("&");
 }
 
 function signHmacPayload(payload, secret) {
-  const keys = Object.keys(payload).filter((k) => k !== "sign" && payload[k] != null).sort();
-  const baseString = keys.map((k) => `${k}=${typeof payload[k] === "object" ? JSON.stringify(payload[k]) : payload[k]}`).join("&");
-  return crypto.createHmac("sha256", secret).update(baseString).digest("hex");
-}
-
-function buildUwinpaySigningString(params) {
-  return Object.keys(params || {})
-    .filter((k) => k !== "sign" && params[k] != null && String(params[k]).trim() !== "")
-    .sort()
-    .map((k) => `${k}=${typeof params[k] === "object" ? JSON.stringify(params[k]) : String(params[k])}`)
-    .join("&");
+  if (!secret) return "";
+  return crypto.createHmac("sha256", secret).update(buildBaseString(payload)).digest("hex");
 }
 
 function signUwinpayParams(params) {
   if (!UWINPAY_PRIVATE_KEY) return "";
   const signer = crypto.createSign("RSA-SHA256");
-  signer.update(buildUwinpaySigningString(params), "utf8");
+  signer.update(buildBaseString(params), "utf8");
   signer.end();
   return signer.sign(UWINPAY_PRIVATE_KEY, "base64");
 }
 
 function verifyUwinpaySignature(payload) {
-  if (!UWINPAY_PUBLIC_KEY || !payload?.sign) return { verified: false, skipped: !UWINPAY_PUBLIC_KEY };
+  if (!UWINPAY_PUBLIC_KEY || !payload?.sign) {
+    return { verified: false, skipped: !UWINPAY_PUBLIC_KEY };
+  }
   try {
     const verifier = crypto.createVerify("RSA-SHA256");
-    verifier.update(buildUwinpaySigningString(payload), "utf8");
+    verifier.update(buildBaseString(payload), "utf8");
     verifier.end();
-    return { verified: verifier.verify(UWINPAY_PUBLIC_KEY, String(payload.sign).trim(), "base64"), skipped: false };
+    return {
+      verified: verifier.verify(UWINPAY_PUBLIC_KEY, String(payload.sign).trim(), "base64"),
+      skipped: false
+    };
   } catch (err) {
     return { verified: false, skipped: false, error: err.message };
   }
 }
 
-async function dispatchWebhook(order) {
-  const merchant = getMerchantById(order.merchant_id);
-  const targetUrl = order.notify_url || merchant?.webhookUrl || DEFAULT_WEBHOOK_URL;
-  if (!targetUrl) return { sent: false, reason: "missing_notify_url" };
-  const payload = {
-    order_id: order.order_id,
-    merchant_id: order.merchant_id || DEFAULT_MERCHANT_ID,
-    merchant_order_id: order.merchant_order_id,
-    amount: order.amount,
-    status: order.status,
-    utr: order.utr || ""
-  };
-  if (WEBHOOK_SECRET) payload.sign = signHmacPayload(payload, WEBHOOK_SECRET);
+function mapUwinpayPayinStatus(statusVal) {
+  const n = Number(statusVal);
+  const s = String(statusVal || "").toUpperCase();
+  if (n === 2 || ["PAID", "SUCCESS", "SUCCEEDED", "COMPLETED"].includes(s)) return "PAID";
+  if (n === -1 || ["FAILED", "FAIL", "EXPIRED", "CANCELLED"].includes(s)) return "FAILED";
+  if (n === 3 || ["EXCEPTION"].includes(s)) return "EXCEPTION";
+  return "PENDING";
+}
+
+function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
+  const stNum = Number(statusVal);
+  const stStr = String(statusVal || "").toUpperCase();
+  if (Number(isReverseVal) === 1 || ["REVERSED", "REFUNDED"].includes(stStr)) return "REVERSED";
+  if (stNum === 2 || ["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stStr)) return "SUCCESS";
+  if ([3, 4, 5].includes(stNum) || ["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stStr)) return "FAILED";
+  if (stNum === 1 || ["PROCESSING", "IN_PROCESS"].includes(stStr)) return "PROCESSING";
+  return "PENDING";
+}
+
+function validateBankPayoutInput({ account_number, account_code, amount }) {
+  const cleanAccount = String(account_number || "").replace(/\s+/g, "").trim();
+  const cleanIfsc = String(account_code || "").replace(/\s+/g, "").toUpperCase().trim();
+  const numericAmount = Number(amount);
+  if (!/^\d{9,18}$/.test(cleanAccount)) {
+    return { ok: false, error: "Invalid account_number (must be 9 to 18 digits)" };
+  }
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+    return { ok: false, error: "Invalid IFSC / account_code" };
+  }
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return { ok: false, error: "Invalid amount" };
+  }
+  return { ok: true, account_number: cleanAccount, account_code: cleanIfsc, amount: numericAmount.toFixed(2) };
+}
+
+function creditOrderIfPaid(order, merchant) {
+  const amt = Number(order.amount || 0);
+  if (order.status === "PAID" && !creditedOrders.has(order.order_id)) {
+    creditedOrders.add(order.order_id);
+    const feePct = Number(merchant?.fee_percent || 0);
+    const feeAmount = Number(((amt * feePct) / 100).toFixed(2));
+    const netCredit = Number(Math.max(0, amt - feeAmount).toFixed(2));
+    order.credited = true;
+    order.fee_amount = feeAmount;
+    order.net_credited = netCredit;
+    order.credited_at = new Date().toISOString();
+    if (merchant) merchant.balance = Number((Number(merchant.balance || 0) + netCredit).toFixed(2));
+    return { newlyCredited: true, feeAmount, netCredit };
+  }
+  order.credited = creditedOrders.has(order.order_id);
+  return { newlyCredited: false, feeAmount: Number(order.fee_amount || 0), netCredit: Number(order.net_credited || 0) };
+}
+
+async function recordWebhookLog(entry) {
+  portalState.webhookLogs.push({
+    id: `LOG_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+    timestamp: new Date().toISOString(),
+    ...entry
+  });
+  if (portalState.webhookLogs.length > 300) {
+    portalState.webhookLogs = portalState.webhookLogs.slice(-300);
+  }
+  await persistPortalState();
+}
+
+async function deliverMerchantCallbackWithRetry(merchant, order, maxAttempts = 3) {
+  const targetUrl = order.notify_url || merchant?.callback_url || "";
+  if (!targetUrl) return { forwarded: false, reason: "no_callback_url", attempts: [] };
+
+  const secret = merchant?.webhook_secret || WEBHOOK_SECRET;
+  const eventId = `EVT_${order.order_id}_${order.status}`;
+  const attempts = [];
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const started = Date.now();
+    const payload = {
+      event: order.status === "PAID" ? "order.paid" : "order.status",
+      event_id: eventId,
+      timestamp: new Date().toISOString(),
+      order_id: order.order_id,
+      merchant_order_id: order.merchant_order_id,
+      merchant_id: order.merchant_id,
+      amount: Number(order.amount || 0).toFixed(2),
+      status: order.status,
+      utr: order.utr || ""
+    };
+    if (secret) payload.sign = signHmacPayload(payload, secret);
+
+    try {
+      const resp = await fetchWithTimeout(
+        targetUrl,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-event-id": eventId,
+            ...(payload.sign ? { "x-webhook-signature": payload.sign } : {})
+          },
+          body: JSON.stringify(payload)
+        },
+        8000
+      );
+      const text = await resp.text();
+      const item = { attempt, ok: resp.ok, status: resp.status, latency_ms: Date.now() - started, body: text.slice(0, 300) };
+      attempts.push(item);
+      if (resp.ok) return { forwarded: true, event_id: eventId, ...item, attempts };
+    } catch (err) {
+      attempts.push({ attempt, ok: false, status: 0, latency_ms: Date.now() - started, error: err.message });
+    }
+    if (attempt < maxAttempts) await new Promise((r) => setTimeout(r, attempt * 1500));
+  }
+  const last = attempts[attempts.length - 1] || {};
+  return { forwarded: false, event_id: eventId, ...last, attempts };
+}
+
+function signSessionToken(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+function verifySessionToken(token) {
+  if (!token || !token.includes(".")) return null;
+  const [body, sig] = token.split(".");
+  const expected = crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url");
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
-    const resp = await fetchWithTimeout(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }, 8000);
-    return { sent: true, status: resp.status, body: await resp.text() };
-  } catch (err) {
-    return { sent: false, error: err.message };
+    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (parsed.exp && Date.now() > parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
   }
 }
 
-async function dispatchPayoutWebhook(payout) {
-  const merchant = getMerchantById(payout.merchant_id);
-  const targetUrl = payout.notify_url || merchant?.webhookUrl || DEFAULT_PAYOUT_WEBHOOK_URL;
-  if (!targetUrl) return { sent: false, reason: "missing_notify_url" };
-  const payload = {
-    event: "payout.status",
-    merchant_id: payout.merchant_id,
-    payout_id: payout.payout_id,
-    external_order_no: payout.external_order_no || "",
-    merchant_order_no: payout.merchant_order_no,
-    amount: payout.amount,
-    fee: payout.fee || "",
-    status: payout.status,
-    utr: payout.utr || ""
-  };
-  if (WEBHOOK_SECRET) payload.sign = signHmacPayload(payload, WEBHOOK_SECRET);
-  try {
-    const resp = await fetchWithTimeout(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }, 8000);
-    return { sent: true, status: resp.status, body: await resp.text() };
-  } catch (err) {
-    return { sent: false, error: err.message };
-  }
-}
-
-// Role-scoped Auth Middleware
 function requireAdmin(req, res, next) {
+  const passkey = String(req.headers["x-admin-key"] || "").trim();
+  if (ADMIN_PASSKEY && passkey === ADMIN_PASSKEY) return next();
   const auth = String(req.headers.authorization || "");
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (ADMIN_TOKEN && token === ADMIN_TOKEN) return next();
   const session = verifySessionToken(token);
-  if (!session || session.role !== "admin") {
-    return res.status(403).json({ code: 403, message: "Admin authorization required" });
-  }
-  req.auth = session;
-  next();
+  if (session?.role === "admin") return next();
+  return res.status(403).json({ ok: false, error: "Admin authorization required" });
 }
 
 function requireMerchant(req, res, next) {
-  const apiKey = String(req.headers["x-api-key"] || "").trim();
-  if (apiKey) {
-    const m = portalState.merchants.find((x) => x.apiKey === apiKey);
+  const token = String(req.headers["x-merchant-token"] || "").trim();
+  const mid = verifySessionToken(token)?.merchantId;
+  if (mid) {
+    const m = portalState.merchants.find((x) => x.merchant_id === mid && x.active !== false);
     if (m) {
       req.merchant = m;
       return next();
     }
   }
-  const auth = String(req.headers.authorization || "");
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  const session = verifySessionToken(token);
-  if (!session || session.role !== "merchant") {
-    return res.status(401).json({ code: 401, message: "Merchant authorization required" });
+  const apiKey = String(req.headers["x-api-key"] || "").trim();
+  if (apiKey) {
+    const m = portalState.merchants.find((x) => x.api_key === apiKey && x.active !== false);
+    if (m) {
+      req.merchant = m;
+      return next();
+    }
   }
-  const m = portalState.merchants.find((x) => x.id === session.merchantId);
-  if (!m) return res.status(401).json({ code: 401, message: "Merchant not found" });
-  req.merchant = m;
-  next();
+  return res.status(401).json({ ok: false, error: "Merchant authorization required" });
 }
 
-// Separate Portal Routes
+async function createUwinpayOrder({ orderId, amountStr, note, notifyUrl, returnUrl, payer = {}, customerIp = "" }) {
+  const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYIN_PATH);
+  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
+    throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY");
+  }
+  const reqPayload = {
+    merchant_code: UWINPAY_MERCHANT_CODE,
+    merchant_order_no: orderId,
+    account_type: UWINPAY_ACCOUNT_TYPE,
+    name: String(payer.name || "Player").trim(),
+    mobile: String(payer.mobile || "9999999999").trim(),
+    email: String(payer.email || "player@novopay.local").trim(),
+    amount: amountStr,
+    notify_url: notifyUrl,
+    page_url: returnUrl,
+    order_time: Math.floor(Date.now() / 1000),
+    description: String(note || `Order ${orderId}`).slice(0, 64),
+    customer_ip: normalizeIpv4(customerIp)
+  };
+  reqPayload.sign = signUwinpayParams(reqPayload);
+
+  const resp = await fetchWithTimeout(
+    requestUrl,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    12000
+  );
+  const data = await resp.json().catch(() => ({}));
+  const codeNum = data?.code !== undefined ? Number(data.code) : undefined;
+  if (!resp.ok || (codeNum !== undefined && codeNum !== 200 && codeNum !== 0)) {
+    throw new Error(data?.message || data?.msg || `UwinPay rejected request (${resp.status})`);
+  }
+  const d = data?.data || data || {};
+  const paymentUrl = String(d?.pay_link || d?.payUrl || d?.pay_url || d?.checkout_url || d?.url || "").trim();
+  if (!paymentUrl) throw new Error("UwinPay returned no payment URL");
+  return {
+    external_order_no: String(d?.order_no || d?.orderNo || orderId),
+    external_amount: d?.amount !== undefined ? String(d.amount).trim() : "",
+    payment_url: paymentUrl,
+    reference: String(d?.reference || "").trim()
+  };
+}
+
+async function queryUwinpayOrder(order) {
+  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) return null;
+  const reqPayload = {
+    merchant_code: UWINPAY_MERCHANT_CODE,
+    merchant_order_no: order.order_id,
+    ...(order.external_order_no ? { order_no: order.external_order_no } : {})
+  };
+  reqPayload.sign = signUwinpayParams(reqPayload);
+  const resp = await fetchWithTimeout(
+    resolveUwinpayEndpoint(UWINPAY_QUERY_PATH),
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    8000
+  );
+  const data = await resp.json().catch(() => ({}));
+  const codeNum = data?.code !== undefined ? Number(data.code) : undefined;
+  if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !data?.data) return null;
+  return data.data;
+}
+
+async function initiateUwinpayPayout(payout, baseUrl) {
+  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
+    throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY");
+  }
+  const reqPayload = {
+    merchant_code: UWINPAY_MERCHANT_CODE,
+    merchant_order_no: payout.merchant_order_no,
+    account_type: "IFSC",
+    account_code: payout.account_code,
+    account_number: payout.account_number,
+    name: payout.beneficiary_name,
+    mobile: payout.mobile,
+    email: payout.email,
+    amount: payout.amount,
+    notify_url: `${baseUrl}/api/payout/webhook`,
+    order_time: Math.floor(Date.now() / 1000),
+    description: payout.remarks,
+    customer_ip: payout.customer_ip
+  };
+  reqPayload.sign = signUwinpayParams(reqPayload);
+  const resp = await fetchWithTimeout(
+    resolveUwinpayEndpoint(UWINPAY_PAYOUT_PATH),
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    12000
+  );
+  const parsed = await resp.json().catch(() => ({}));
+  const codeNum = parsed?.code !== undefined ? Number(parsed.code) : undefined;
+  if (!resp.ok || (codeNum !== undefined && codeNum !== 200 && codeNum !== 0)) {
+    throw new Error(parsed?.message || parsed?.msg || `UwinPay payout rejected (${resp.status})`);
+  }
+  const d = parsed?.data || parsed || {};
+  return {
+    status: mapUwinpayPayoutStatus(d?.status, d?.is_reverse),
+    external_order_no: String(d?.order_no || d?.orderNo || "").trim(),
+    utr: String(d?.identifier || d?.utr || d?.rrn || "").trim()
+  };
+}
+
+async function queryUwinpayBalance() {
+  if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
+    throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY");
+  }
+  const reqPayload = { merchant_code: UWINPAY_MERCHANT_CODE };
+  reqPayload.sign = signUwinpayParams(reqPayload);
+  const resp = await fetchWithTimeout(
+    resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH),
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    8000
+  );
+  const json = await resp.json().catch(() => ({}));
+  const codeNum = json?.code !== undefined ? Number(json.code) : undefined;
+  if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !json?.data) {
+    throw new Error(json?.message || json?.msg || "Failed to fetch UwinPay balance");
+  }
+  return json.data;
+}
+
+// Static portals
 app.get("/admin", (_req, res) => res.sendFile(path.join(PUBLIC_DIR, "admin.html")));
 app.get("/merchant", (_req, res) => res.sendFile(path.join(PUBLIC_DIR, "merchant.html")));
 app.use(express.static(PUBLIC_DIR));
@@ -558,184 +760,193 @@ app.use(express.static(PUBLIC_DIR));
 app.get("/health", (_req, res) => {
   res.json({
     ok: true,
+    service: "novapay-single-gateway",
     storageEngine: USE_PG ? "postgresql" : "json_file",
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
     enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
+    allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
+    ordersCount: orders.size,
+    payoutsCount: payouts.size,
+    merchantsCount: portalState.merchants.length
+  });
+});
+
+app.get("/api/debug/uwinpay-config", (_req, res) => {
+  res.json({
+    storageEngine: USE_PG ? "postgresql" : "json_file",
+    uwinpayBaseUrl: UWINPAY_BASE_URL,
+    uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
+    enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
+    allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
+    hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
+    hasPublicKey: Boolean(UWINPAY_PUBLIC_KEY),
     ordersCount: orders.size,
     payoutsCount: payouts.size
   });
 });
 
-// Unified Role-Scoped Login
+// Auth (supports both email and login_id)
 app.post("/api/auth/login", (req, res) => {
-  const role = String(req.body?.role || "").toLowerCase();
-  const email = String(req.body?.email || "").trim().toLowerCase();
+  const role = String(req.body?.role || "merchant").toLowerCase();
+  const identifier = String(req.body?.email || req.body?.login_id || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
 
   if (role === "admin") {
-    if (email !== ADMIN_EMAIL || password !== ADMIN_PASSWORD) {
-      return res.status(401).json({ code: 401, message: "Invalid admin credentials" });
+    if (identifier !== ADMIN_EMAIL || password !== ADMIN_PASSWORD) {
+      return res.status(401).json({ ok: false, error: "Invalid admin credentials" });
     }
-    const token = signSessionToken({ role: "admin", email, exp: Date.now() + 24 * 3600 * 1000 });
-    return res.json({ code: 200, data: { token, role: "admin" } });
+    return res.json({
+      ok: true,
+      token: signSessionToken({ role: "admin", email: identifier, exp: Date.now() + 86400000 })
+    });
   }
 
-  if (role === "merchant") {
-    const m = portalState.merchants.find((x) => x.email.toLowerCase() === email && x.password === password);
-    if (!m) return res.status(401).json({ code: 401, message: "Invalid merchant credentials" });
-    const token = signSessionToken({ role: "merchant", merchantId: m.id, exp: Date.now() + 24 * 3600 * 1000 });
-    return res.json({ code: 200, data: { token, role: "merchant", merchantId: m.id } });
+  const m = portalState.merchants.find(
+    (x) => String(x.login_id || "").toLowerCase() === identifier && x.password_hash === hashPassword(password)
+  );
+  if (!m || m.active === false) {
+    return res.status(401).json({ ok: false, error: "Invalid merchant credentials" });
   }
-
-  return res.status(400).json({ code: 400, message: "Invalid role" });
-});
-
-// Admin APIs
-app.get("/api/admin/overview", requireAdmin, (_req, res) => {
-  const safeMerchants = portalState.merchants.map(({ password, ...rest }) => rest);
+  const { password_hash, webhook_secret, ...safe } = m;
   return res.json({
-    code: 200,
-    data: {
-      merchants: safeMerchants,
-      settlementAccounts: portalState.settlementAccounts,
-      providers: portalState.providers,
-      recentTransactions: portalState.transactions,
-      withdrawals: portalState.withdrawals
-    }
+    ok: true,
+    token: signSessionToken({ role: "merchant", merchantId: m.merchant_id, exp: Date.now() + 7 * 86400000 }),
+    merchant: safe,
+    usdt_rate: portalState.usdtRate
   });
 });
 
-app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
-  const { name, email, password, payinRatePct = 2.5, payoutRatePct = 1, payoutFlatFee = 5 } = req.body || {};
-  if (!name || !email) return res.status(400).json({ code: 400, message: "Name and email are required" });
-  const id = `MERCH_${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-  const apiKey = `mk_live_${crypto.randomBytes(12).toString("hex")}`;
-  const m = {
-    id,
-    name: String(name).trim(),
-    email: String(email).trim().toLowerCase(),
-    password: String(password || "Merchant@12345"),
-    apiKey,
-    webhookUrl: DEFAULT_WEBHOOK_URL,
-    payinRatePct: Number(payinRatePct) || 0,
-    payoutRatePct: Number(payoutRatePct) || 0,
-    payoutFlatFee: Number(payoutFlatFee) || 0,
-    balance: 0,
-    status: "ACTIVE"
-  };
-  portalState.merchants.push(m);
-  await persistPortalState();
-  return res.json({ code: 200, data: { id, apiKey } });
+app.post("/api/merchant/login", (req, res) => {
+  req.body = { ...req.body, role: "merchant" };
+  return app._router.handle(req, res, () => {});
 });
 
-app.patch("/api/admin/merchants/:merchantId/rates", requireAdmin, async (req, res) => {
-  const m = portalState.merchants.find((x) => x.id === req.params.merchantId);
-  if (!m) return res.status(404).json({ code: 404, message: "Merchant not found" });
-  const { payinRatePct, payoutRatePct, payoutFlatFee, creditBalance, status } = req.body || {};
-  if (payinRatePct !== undefined) m.payinRatePct = Number(payinRatePct);
-  if (payoutRatePct !== undefined) m.payoutRatePct = Number(payoutFlatFee ?? payoutRatePct);
-  if (payoutRatePct !== undefined) m.payoutRatePct = Number(payoutRatePct);
-  if (payoutFlatFee !== undefined) m.payoutFlatFee = Number(payoutFlatFee);
-  if (status) m.status = String(status);
-  if (Number(creditBalance) !== 0) {
-    m.balance = Number((Number(m.balance || 0) + Number(creditBalance)).toFixed(2));
-    upsertTransactionRecord({
-      id: `ADJ_${Date.now()}`,
-      merchant_id: m.id,
-      type: "ADJUSTMENT",
-      amount: Math.abs(Number(creditBalance)).toFixed(2),
-      fee: "0.00",
-      net_amount: Number(creditBalance).toFixed(2),
-      reference_id: "ADMIN_MANUAL",
-      status: "SUCCESS"
-    });
+// Local payment slot rotation
+app.get("/api/payment-options", async (req, res) => {
+  const merchantId = String(req.query.merchant_id || defaultMerchant.merchant_id).trim();
+  const slotId = String(req.query.slot_id || "").trim();
+  const selected = pickPaymentOptionForMerchant(merchantId, slotId);
+  await persistPortalState();
+  return res.json({
+    ok: true,
+    merchant_id: merchantId,
+    selected,
+    options: portalState.paymentSlots.filter((s) => s.active && (s.upi_id || s.qr_url))
+  });
+});
+
+// Create Order (H2H)
+app.post("/api/h2h/create-order", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const numericAmount = Number(body.amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ code: 400, message: "Invalid amount" });
+    }
+
+    const merchant = getMerchantById(String(body.merchant_id || defaultMerchant.merchant_id).trim());
+    const orderId = `NP${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
+    const baseUrl = getRequestBaseUrl(req);
+    const defaultCheckoutUrl = `${baseUrl}/pay?order_id=${encodeURIComponent(orderId)}`;
+    const amountStr = numericAmount.toFixed(2);
+
+    let ext = null;
+    let fallbackReason = "";
+    if (UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY) {
+      try {
+        ext = await createUwinpayOrder({
+          orderId,
+          amountStr,
+          note: body.note || `Order ${orderId}`,
+          notifyUrl: `${baseUrl}/api/external/payin-webhook`,
+          returnUrl: defaultCheckoutUrl,
+          payer: { name: body.name, mobile: body.mobile, email: body.email },
+          customerIp: body.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
+        });
+      } catch (err) {
+        fallbackReason = err.message;
+        if (!ALLOW_UWINPAY_FALLBACK) return res.status(502).json({ code: 502, message: err.message });
+      }
+    }
+
+    const slot = ext
+      ? { slot_id: "UWINPAY", type: "DYNAMIC_QR", upi_id: DEFAULT_UPI_ID, qr_url: "" }
+      : pickPaymentOptionForMerchant(merchant.merchant_id, body.slot_id || "");
+
+    const order = {
+      order_id: orderId,
+      external_order_no: ext?.external_order_no || "",
+      external_amount: ext?.external_amount || "",
+      external_payment_url: ext?.payment_url || "",
+      merchant_id: merchant.merchant_id,
+      merchant_name: merchant.name,
+      merchant_order_id: String(body.merchant_order_id || orderId).trim(),
+      amount: amountStr,
+      note: String(body.note || `Order ${orderId}`).trim(),
+      upi_vpa: String(body.upi_vpa || slot.upi_id || DEFAULT_UPI_ID).trim(),
+      qr_url: slot.qr_url || "",
+      payment_type: slot.type || "DYNAMIC_QR",
+      payment_slot: slot.slot_id,
+      fallback_reason: fallbackReason,
+      checkout_url: EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : defaultCheckoutUrl,
+      notify_url: String(body.notify_url || merchant.callback_url || "").trim(),
+      status: "PENDING",
+      utr: "",
+      submitted_utr: "",
+      credited: false,
+      paid_webhook_dispatched: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+
+    await persistOrder(order);
+    return res.json({ code: 200, data: order });
+  } catch (err) {
+    return res.status(502).json({ code: 502, message: err.message || "Order creation failed" });
   }
-  await persistPortalState();
-  return res.json({ code: 200, data: m });
 });
 
-app.patch("/api/admin/withdrawals/:withdrawalId", requireAdmin, async (req, res) => {
-  const w = portalState.withdrawals.find((x) => x.id === req.params.withdrawalId);
-  if (!w) return res.status(404).json({ code: 404, message: "Withdrawal not found" });
-  const nextStatus = String(req.body?.status || "").toUpperCase();
-  if (nextStatus === "REJECTED" && w.status === "PROCESSING") {
-    const m = getMerchantById(w.merchant_id);
-    if (m) m.balance = Number((Number(m.balance || 0) + Number(w.amount || 0)).toFixed(2));
+// Order Status (local DB + UwinPay query only)
+app.get("/api/h2h/order/:orderId", async (req, res) => {
+  const order = orders.get(req.params.orderId);
+  if (!order) return res.status(404).json({ code: 404, message: "Order not found" });
+
+  if (order.status === "PENDING" && order.payment_slot === "UWINPAY") {
+    try {
+      const qData = await queryUwinpayOrder(order);
+      if (qData && mapUwinpayPayinStatus(qData.status) === "PAID") {
+        const merchant = getMerchantById(order.merchant_id);
+        order.status = "PAID";
+        if (qData.identifier) order.utr = String(qData.identifier).trim();
+        order.updated_at = new Date().toISOString();
+        creditOrderIfPaid(order, merchant);
+        const shouldDispatch = !order.paid_webhook_dispatched;
+        order.paid_webhook_dispatched = true;
+        await Promise.all([persistOrder(order), persistPortalState()]);
+        if (shouldDispatch) await deliverMerchantCallbackWithRetry(merchant, order);
+      }
+    } catch (_) {}
   }
-  w.status = nextStatus;
-  await persistPortalState();
-  return res.json({ code: 200, data: w });
+
+  return res.json({ code: 200, data: order });
 });
 
-app.post("/api/admin/providers", requireAdmin, async (req, res) => {
-  const p = {
-    id: `PRV_${Date.now()}`,
-    name: String(req.body?.name || "Provider").trim(),
-    type: String(req.body?.type || "UWINPAY_RSA").trim(),
-    endpointUrl: String(req.body?.endpointUrl || "").trim(),
-    priority: Number(req.body?.priority || 1),
-    enabled: req.body?.enabled !== false,
-    autoRoute: req.body?.autoRoute !== false
-  };
-  portalState.providers.push(p);
-  await persistPortalState();
-  return res.json({ code: 200, data: p });
+app.get("/api/order-status/:orderId", (req, res) => {
+  const order = orders.get(req.params.orderId) || null;
+  const merchant = getMerchantById(order?.merchant_id);
+  return res.json({ ok: true, order, balance: merchant?.balance || 0 });
 });
 
-app.patch("/api/admin/providers/:providerId", requireAdmin, async (req, res) => {
-  const p = portalState.providers.find((x) => x.id === req.params.providerId);
-  if (!p) return res.status(404).json({ code: 404, message: "Provider not found" });
-  if (req.body?.enabled !== undefined) p.enabled = Boolean(req.body.enabled);
-  if (req.body?.autoRoute !== undefined) p.autoRoute = Boolean(req.body.autoRoute);
-  await persistPortalState();
-  return res.json({ code: 200, data: p });
-});
-
-app.put("/api/admin/settlement-accounts", requireAdmin, async (req, res) => {
-  portalState.settlementAccounts = req.body || portalState.settlementAccounts;
-  await persistPortalState();
-  return res.json({ code: 200, data: portalState.settlementAccounts });
-});
-
-// Merchant APIs (strictly scoped to req.merchant)
-app.get("/api/merchant/me", requireMerchant, (req, res) => {
-  const { password, ...safe } = req.merchant;
-  return res.json({ code: 200, data: safe });
-});
-
-app.get("/api/merchant/transactions", requireMerchant, (req, res) => {
-  const mid = req.merchant.id;
-  const transactions = portalState.transactions.filter((t) => t.merchant_id === mid);
-  const withdrawals = portalState.withdrawals.filter((w) => w.merchant_id === mid);
-  const payoutsList = Array.from(payouts.values()).filter((p) => p.merchant_id === mid);
-  return res.json({ code: 200, data: { transactions, withdrawals, payouts: payoutsList } });
-});
-
-app.post("/api/merchant/withdrawals", requireMerchant, async (req, res) => {
-  const m = req.merchant;
-  const amt = Number(req.body?.amount || 0);
-  if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ code: 400, message: "Invalid amount" });
-  if (Number(m.balance || 0) < amt) return res.status(400).json({ code: 400, message: "Insufficient balance" });
-  m.balance = Number((Number(m.balance || 0) - amt).toFixed(2));
-  const w = {
-    id: `WD_${Date.now()}`,
-    merchant_id: m.id,
-    amount: amt.toFixed(2),
-    holder_name: String(req.body?.holder_name || "").trim(),
-    bank_name: String(req.body?.bank_name || "").trim(),
-    account_number: String(req.body?.account_number || "").trim(),
-    ifsc: String(req.body?.ifsc || "").toUpperCase().trim(),
-    status: "PROCESSING"
-  };
-  portalState.withdrawals.unshift(w);
-  await persistPortalState();
-  return res.json({ code: 200, data: w });
-});
-
-app.put("/api/merchant/webhook", requireMerchant, async (req, res) => {
-  req.merchant.webhookUrl = String(req.body?.webhook_url || "").trim();
-  await persistPortalState();
-  return res.json({ code: 200, data: { webhookUrl: req.merchant.webhookUrl } });
+app.post("/api/orders/:orderId/utr", async (req, res) => {
+  const order = orders.get(String(req.params.orderId || "").trim());
+  if (!order) return res.status(404).json({ ok: false, error: "Order not found" });
+  const utr = String(req.body?.utr || "").trim();
+  if (!utr) return res.json({ ok: true, skipped: true });
+  order.submitted_utr = utr;
+  if (!order.utr) order.utr = utr;
+  order.updated_at = new Date().toISOString();
+  await persistOrder(order);
+  return res.json({ ok: true, order_id: order.order_id, utr });
 });
 
 // Idempotent UwinPay Pay-in Webhook
@@ -744,60 +955,105 @@ app.post("/api/external/payin-webhook", async (req, res) => {
     const body = req.body || {};
     const sigCheck = verifyUwinpaySignature(body);
     if (ENFORCE_UWINPAY_CALLBACK_SIG && !sigCheck.skipped && !sigCheck.verified) {
+      await recordWebhookLog({ type: "inbound_payin_webhook", status: 401, ok: false, payload: body });
       return res.status(401).send("invalid_sign");
     }
 
-    const orderId = String(body.merchant_order_no || body.order_id || "").trim();
+    const refId = String(body.merchant_order_no || body.order_id || "").trim();
     const order =
-      orders.get(orderId) ||
+      orders.get(refId) ||
       Array.from(orders.values()).find((o) => body.order_no && o.external_order_no === String(body.order_no));
     if (!order) return res.status(404).send("order_not_found");
 
     const mappedStatus = mapUwinpayPayinStatus(body.status);
     const utr = String(body.identifier || body.utr || "").trim();
     if (utr) order.utr = utr;
+    order.updated_at = new Date().toISOString();
 
     const eventKey = `payin:${order.order_id}:${mappedStatus}:${utr || "no-utr"}`;
     const isFirstTime = await recordWebhookEventOnce(eventKey);
+    const merchant = getMerchantById(order.merchant_id);
 
     const shouldDispatch = mappedStatus === "PAID" && !order.paid_webhook_dispatched;
     if (mappedStatus === "PAID") {
       order.status = "PAID";
       order.paid_webhook_dispatched = true;
-
-      if (isFirstTime) {
-        const m = getMerchantById(order.merchant_id);
-        const amt = Number(order.amount || 0);
-        const fee = Number(((amt * Number(m?.payinRatePct || 0)) / 100).toFixed(2));
-        const net = Number((amt - fee).toFixed(2));
-        if (m) m.balance = Number((Number(m.balance || 0) + net).toFixed(2));
-        upsertTransactionRecord({
-          id: order.order_id,
-          merchant_id: order.merchant_id,
-          type: "PAYIN",
-          amount: amt.toFixed(2),
-          fee: fee.toFixed(2),
-          net_amount: net.toFixed(2),
-          reference_id: utr || order.external_order_no || order.order_id,
-          status: "PAID",
-          meta: { merchant_order_id: order.merchant_order_id }
-        });
-        await persistPortalState();
-      }
+      if (isFirstTime) creditOrderIfPaid(order, merchant);
     } else if (mappedStatus === "FAILED" && order.status !== "PAID") {
       order.status = "FAILED";
     }
 
-    await persistOrder(order);
-    if (shouldDispatch) await dispatchWebhook(order);
+    await Promise.all([persistOrder(order), persistPortalState()]);
+    const forward = shouldDispatch ? await deliverMerchantCallbackWithRetry(merchant, order) : null;
+    await recordWebhookLog({
+      type: "inbound_payin_webhook",
+      status: 200,
+      ok: true,
+      order_id: order.order_id,
+      merchant_id: order.merchant_id,
+      forward
+    });
     return res.status(200).send("ok");
   } catch (err) {
-    console.error("UwinPay callback error:", err);
+    console.error("Pay-in webhook error:", err);
     return res.status(500).send("error");
   }
 });
 
-// Idempotent UwinPay Payout Webhook
+// Payouts + Idempotent Webhook
+app.get("/api/payout/balance", async (_req, res) => {
+  try {
+    const data = await queryUwinpayBalance();
+    return res.json({ code: 200, data });
+  } catch (err) {
+    return res.status(502).json({ code: 502, message: err.message });
+  }
+});
+
+app.post("/api/payout/create", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const check = validateBankPayoutInput({
+      account_number: body.account_number || body.account_no,
+      account_code: body.account_code || body.ifsc,
+      amount: body.amount
+    });
+    if (!check.ok) return res.status(400).json({ code: 400, message: check.error });
+
+    const payoutId = `PO${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
+    const payout = {
+      payout_id: payoutId,
+      external_order_no: "",
+      merchant_id: String(body.merchant_id || defaultMerchant.merchant_id).trim(),
+      merchant_order_no: String(body.merchant_order_no || payoutId).trim(),
+      account_type: "IFSC",
+      account_code: check.account_code,
+      account_number: check.account_number,
+      amount: check.amount,
+      fee: "",
+      beneficiary_name: String(body.name || body.beneficiary_name || "Beneficiary").trim(),
+      mobile: String(body.mobile || "9999999999").trim(),
+      email: String(body.email || "payout@novopay.local").trim(),
+      remarks: String(body.description || body.remarks || `Payout ${payoutId}`).slice(0, 80),
+      customer_ip: normalizeIpv4(body.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""),
+      status: "PENDING",
+      is_reverse: 0,
+      utr: "",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+
+    const providerResult = await initiateUwinpayPayout(payout, getRequestBaseUrl(req));
+    payout.status = providerResult.status;
+    payout.external_order_no = providerResult.external_order_no;
+    if (providerResult.utr) payout.utr = providerResult.utr;
+    await persistPayout(payout);
+    return res.json({ code: 200, data: payout });
+  } catch (err) {
+    return res.status(502).json({ code: 502, message: err.message });
+  }
+});
+
 app.post("/api/payout/webhook", async (req, res) => {
   try {
     const body = req.body || {};
@@ -805,11 +1061,10 @@ app.post("/api/payout/webhook", async (req, res) => {
     if (ENFORCE_UWINPAY_CALLBACK_SIG && !sigCheck.skipped && !sigCheck.verified) {
       return res.status(401).send("invalid_sign");
     }
-
     const refId = String(body.merchant_order_no || body.payout_id || "").trim();
     const payout =
       payouts.get(refId) ||
-      Array.from(payouts.values()).find((p) => p.merchant_order_no === refId || (body.order_no && p.external_order_no === String(body.order_no)));
+      Array.from(payouts.values()).find((p) => body.order_no && p.external_order_no === String(body.order_no));
     if (!payout) return res.status(404).send("payout_not_found");
 
     const nextStatus = mapUwinpayPayoutStatus(body.status, body.is_reverse);
@@ -834,33 +1089,222 @@ app.post("/api/payout/webhook", async (req, res) => {
     payout.status = nextStatus;
     payout.updated_at = new Date().toISOString();
     await persistPayout(payout);
-    await dispatchPayoutWebhook(payout);
+    await recordWebhookLog({ type: "inbound_payout_webhook", status: 200, ok: true, payout_id: payout.payout_id, payout_status: nextStatus });
     return res.status(200).send("ok");
   } catch (err) {
-    console.error("Payout callback error:", err);
+    console.error("Payout webhook error:", err);
     return res.status(500).send("error");
   }
 });
 
-// Keep your existing /api/debug/uwinpay-config, /api/payout/*, /api/h2h/create-order, /api/h2h/order/:orderId, /api/orders/:orderId/utr, /pay routes mounted below.
-app.get("/api/debug/uwinpay-config", (_req, res) => {
-  res.json({
-    storageEngine: USE_PG ? "postgresql" : "json_file",
-    uwinpayBaseUrl: UWINPAY_BASE_URL,
-    uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
-    enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
-    hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
-    hasPublicKey: Boolean(UWINPAY_PUBLIC_KEY),
-    ordersCount: orders.size,
-    payoutsCount: payouts.size
+// Admin & Merchant routes
+app.get("/api/admin/overview", requireAdmin, (_req, res) => {
+  const merchantsList = portalState.merchants.map(({ password_hash, ...rest }) => rest);
+  const ordersList = Array.from(orders.values()).sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
+  const bankPayoutsList = Array.from(payouts.values()).sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
+  return res.json({
+    ok: true,
+    usdt_rate: portalState.usdtRate,
+    payment_slots: portalState.paymentSlots,
+    stats: {
+      merchantCount: merchantsList.length,
+      orderCount: ordersList.length,
+      creditedCount: creditedOrders.size,
+      totalMerchantBalance: Number(merchantsList.reduce((s, m) => s + Number(m.balance || 0), 0).toFixed(2)),
+      paidOrderVolume: Number(ordersList.filter((o) => o.status === "PAID").reduce((s, o) => s + Number(o.amount || 0), 0).toFixed(2)),
+      bankPayoutCount: bankPayoutsList.length
+    },
+    merchants: merchantsList,
+    orders: ordersList,
+    withdrawals: portalState.withdrawals,
+    bank_payouts: bankPayoutsList,
+    logs: portalState.webhookLogs.slice(-50).reverse()
   });
 });
 
+app.post("/api/admin/payment-slots", requireAdmin, async (req, res) => {
+  portalState.paymentSlots = normalizeSlots(req.body?.slots);
+  await persistPortalState();
+  return res.json({ ok: true, payment_slots: portalState.paymentSlots });
+});
+
+app.post("/api/admin/settings/usdt-rate", requireAdmin, async (req, res) => {
+  const rate = Number(req.body?.usdt_rate);
+  if (!Number.isFinite(rate) || rate <= 0) return res.status(400).json({ ok: false, error: "Invalid rate" });
+  portalState.usdtRate = Number(rate.toFixed(2));
+  await persistPortalState();
+  return res.json({ ok: true, usdt_rate: portalState.usdtRate });
+});
+
+app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) return res.status(400).json({ ok: false, error: "Merchant name is required" });
+  const merchantId = `MERCH_${Date.now().toString(36).toUpperCase()}`;
+  const password = String(req.body?.password || "").trim() || crypto.randomBytes(6).toString("hex");
+  const merchant = {
+    merchant_id: merchantId,
+    name,
+    login_id: String(req.body?.login_id || `user_${merchantId.toLowerCase()}`).trim().toLowerCase(),
+    password_hash: hashPassword(password),
+    api_key: `np_live_${crypto.randomBytes(12).toString("hex")}`,
+    webhook_secret: String(req.body?.webhook_secret || "").trim() || WEBHOOK_SECRET,
+    callback_url: String(req.body?.callback_url || "").trim(),
+    payment_mode: String(req.body?.payment_mode || "ROTATE_ALL").trim(),
+    fee_percent: Number(req.body?.fee_percent || 0),
+    balance: Number(req.body?.balance || 0),
+    active: true,
+    created_at: new Date().toISOString()
+  };
+  portalState.merchants.push(merchant);
+  await persistPortalState();
+  const { password_hash, ...safe } = merchant;
+  return res.json({ ok: true, merchant: safe, generated_password: password });
+});
+
+app.post("/api/admin/orders/:orderId/settle", requireAdmin, async (req, res) => {
+  const order = orders.get(String(req.params.orderId || "").trim());
+  if (!order) return res.status(404).json({ ok: false, error: "Order not found" });
+  const utr = String(req.body?.utr || "").trim();
+  order.status = "PAID";
+  if (utr) order.utr = utr;
+  order.updated_at = new Date().toISOString();
+  const merchant = getMerchantById(order.merchant_id);
+  creditOrderIfPaid(order, merchant);
+  await Promise.all([persistOrder(order), persistPortalState()]);
+  const forward = await deliverMerchantCallbackWithRetry(merchant, order);
+  return res.json({ ok: true, order, merchant_balance: merchant.balance, forward });
+});
+
+app.post("/api/admin/orders/:orderId/replay", requireAdmin, async (req, res) => {
+  const order = orders.get(String(req.params.orderId || "").trim());
+  if (!order) return res.status(404).json({ ok: false, error: "Order not found" });
+  const merchant = getMerchantById(order.merchant_id);
+  const forward = await deliverMerchantCallbackWithRetry(merchant, order);
+  return res.json({ ok: true, order, forward });
+});
+
+app.post("/api/admin/reconcile-statement", requireAdmin, async (req, res) => {
+  const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+  const matched = [];
+  for (const rawEntry of entries) {
+    const entryAmt = Number(rawEntry?.amount);
+    const entryUtr = String(rawEntry?.utr || "").trim();
+    if (!Number.isFinite(entryAmt) || entryAmt <= 0) continue;
+    const candidate = Array.from(orders.values()).find(
+      (o) => String(o.status || "").toUpperCase() !== "PAID" && Math.abs(Number(o.amount || 0) - entryAmt) < 0.01
+    );
+    if (!candidate) continue;
+    candidate.status = "PAID";
+    if (entryUtr) candidate.utr = entryUtr;
+    candidate.updated_at = new Date().toISOString();
+    const merchant = getMerchantById(candidate.merchant_id);
+    creditOrderIfPaid(candidate, merchant);
+    await persistOrder(candidate);
+    const forward = await deliverMerchantCallbackWithRetry(merchant, candidate);
+    matched.push({ order_id: candidate.order_id, amount: entryAmt, utr: entryUtr, forward });
+  }
+  await persistPortalState();
+  return res.json({ ok: true, matched_count: matched.length, matched });
+});
+
+app.get("/api/merchant/dashboard", requireMerchant, (req, res) => {
+  const mid = req.merchant.merchant_id;
+  const { password_hash, webhook_secret, ...safe } = req.merchant;
+  return res.json({
+    ok: true,
+    merchant: safe,
+    usdt_rate: portalState.usdtRate,
+    orders: Array.from(orders.values()).filter((o) => o.merchant_id === mid),
+    withdrawals: portalState.withdrawals.filter((w) => w.merchant_id === mid),
+    payouts: Array.from(payouts.values()).filter((p) => p.merchant_id === mid)
+  });
+});
+
+app.get("/api/merchant/webhooks", requireMerchant, (req, res) => {
+  const mid = req.merchant.merchant_id;
+  const logs = portalState.webhookLogs.filter((l) => l.merchant_id === mid).slice(-50).reverse();
+  return res.json({ ok: true, logs });
+});
+
+// Hosted Checkout Page
+app.get("/pay", (req, res) => {
+  const orderId = String(req.query.order_id || "").trim();
+  const order = orderId ? orders.get(orderId) : null;
+  if (!order) {
+    return res.status(404).type("html").send("<h2>Order Not Found</h2>");
+  }
+  const amountStr = Number(order.amount || 0).toFixed(2);
+  const vpa = order.upi_vpa || DEFAULT_UPI_ID;
+  const upiQuery = new URLSearchParams({
+    pa: vpa,
+    pn: MERCHANT_DISPLAY_NAME,
+    tr: order.order_id,
+    tn: `Order ${order.order_id}`,
+    am: order.external_amount || amountStr,
+    cu: "INR"
+  }).toString();
+
+  return res.type("html").send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f2f4f8; color: #1f2937; margin: 0; }
+    .topbar { background: #4a73f3; color: #fff; text-align: center; padding: 16px; font-size: 20px; font-weight: 600; }
+    .wrap { max-width: 440px; margin: 16px auto; padding: 0 14px; display: flex; flex-direction: column; gap: 14px; }
+    .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    .amount { font-size: 30px; font-weight: 700; color: #2b67c4; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .btn { padding: 14px; border-radius: 12px; border: 1px solid #e5e7eb; background: #fff; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="topbar">Payment</div>
+  <div class="wrap">
+    <div class="card">
+      <div>Amount Payable</div>
+      <div class="amount">₹ ${escapeHtmlAttr(amountStr)}</div>
+      <div style="font-size:13px;color:#6b7280;margin-top:6px;">Order ID: ${escapeHtmlAttr(order.order_id)}</div>
+    </div>
+    <div class="card" id="payBox">
+      <div>Choose a payment method to pay</div>
+      <div class="grid">
+        <button class="btn" onclick="openUpi('paytm')">Paytm</button>
+        <button class="btn" onclick="openUpi('phonepe')">PhonePe</button>
+        <button class="btn" onclick="openUpi('gpay')">G Pay</button>
+        <button class="btn" onclick="openUpi('other')">Any UPI</button>
+      </div>
+      <div id="pollNote" style="margin-top:12px;font-size:12px;color:#6b7280;">Waiting for payment confirmation...</div>
+    </div>
+  </div>
+  <script>
+    const orderId = ${JSON.stringify(order.order_id)};
+    const q = ${JSON.stringify(upiQuery)};
+    function openUpi(app) {
+      const map = { paytm: "paytmmp://pay?" + q, phonepe: "phonepe://pay?" + q, gpay: "tez://upi/pay?" + q, other: "upi://pay?" + q };
+      window.location.href = map[app] || map.other;
+    }
+    const timer = setInterval(async () => {
+      try {
+        const r = await fetch("/api/h2h/order/" + encodeURIComponent(orderId), { cache: "no-store" });
+        const d = await r.json();
+        const st = String(d?.data?.status || "").toUpperCase();
+        if (st === "PAID" || st === "SUCCESS") {
+          clearInterval(timer);
+          document.getElementById("payBox").innerHTML = "<h3 style='color:#059669;'>Payment Confirmed</h3><p>UTR: " + (d.data.utr || "-") + "</p>";
+        }
+      } catch (_) {}
+    }, 3000);
+  </script>
+</body>
+</html>`);
+});
+
 initStorage()
-  .then(() => {
-    app.listen(PORT, () => console.log(`Gateway listening on port ${PORT}`));
-  })
+  .then(() => app.listen(PORT, () => console.log(`NovaPay single gateway listening on ${PORT}`)))
   .catch((err) => {
-    console.error("Gateway storage initialization failed:", err);
+    console.error("Storage init failed:", err);
     process.exit(1);
   });
