@@ -55,7 +55,7 @@ const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "Payment").trim();
 const DEFAULT_UPI_ID = (process.env.DEFAULT_UPI_ID || "novopay@upi").trim();
 const DEFAULT_GATEWAY_URL = (
-  process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
+  process.env.GATEWAY_URL || "https://novopay-upi-gateway.onrender.com"
 )
   .trim()
   .replace(/\/+$/, "");
@@ -101,6 +101,11 @@ function escapeHtmlAttr(val) {
     .replace(/'/g, "&#39;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+function isPlaceholderVpa(vpa) {
+  const s = String(vpa || "").trim().toLowerCase();
+  return !s || s === "novopay@upi" || s.startsWith("yourname@");
 }
 
 function normalizePem(keyStr, kind) {
@@ -179,9 +184,38 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
   }
 }
 
+function parseUwinpayExtra(rawExtra) {
+  const result = { paytm: "", phonepe: "", gpay: "", upi: "", raw: "" };
+  if (!rawExtra) return result;
+  result.raw = typeof rawExtra === "string" ? rawExtra : JSON.stringify(rawExtra);
+  let parsed = rawExtra;
+  if (typeof rawExtra === "string") {
+    try {
+      parsed = JSON.parse(rawExtra);
+    } catch {
+      return result;
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return result;
+
+  const pick = (keys) => {
+    for (const k of keys) {
+      const val = parsed[k];
+      if (typeof val === "string" && val.trim()) return val.trim();
+    }
+    return "";
+  };
+
+  result.paytm = pick(["paytm", "paytm_deeplink", "paytmmp", "paytm_url"]);
+  result.phonepe = pick(["phonepe", "phonepe_deeplink", "phonepe_url"]);
+  result.gpay = pick(["gpay", "googlepay", "tez", "gpay_deeplink"]);
+  result.upi = pick(["upi", "deeplink", "intent", "upi_intent", "upi_link"]);
+  return result;
+}
+
 function createDefaultSlots() {
   return [
-    { slot_id: "SLOT_1", label: "Option 1", type: "DYNAMIC_QR", upi_id: DEFAULT_UPI_ID, qr_url: "", active: true },
+    { slot_id: "SLOT_1", label: "Option 1", type: "DYNAMIC_QR", upi_id: isPlaceholderVpa(DEFAULT_UPI_ID) ? "" : DEFAULT_UPI_ID, qr_url: "", active: !isPlaceholderVpa(DEFAULT_UPI_ID) },
     { slot_id: "SLOT_2", label: "Option 2", type: "INTENT_QR", upi_id: "", qr_url: "", active: false },
     { slot_id: "SLOT_3", label: "Option 3", type: "DYNAMIC_QR", upi_id: "", qr_url: "", active: false },
     { slot_id: "SLOT_4", label: "Option 4", type: "STATIC_QR", upi_id: "", qr_url: "", active: false },
@@ -412,26 +446,33 @@ function pickPaymentOptionForMerchant(merchantId, requestedSlotId = "") {
 
   if (preferredSlot) {
     const explicit = activeSlots.find((s) => s.slot_id === preferredSlot);
-    if (explicit) return { ...explicit, upi_id: explicit.upi_id || DEFAULT_UPI_ID };
+    if (explicit) return { ...explicit, upi_id: explicit.upi_id || "" };
   }
   if (activeSlots.length > 0) {
     const chosen = activeSlots[portalState.slotCursor % activeSlots.length];
     portalState.slotCursor = (portalState.slotCursor + 1) % activeSlots.length;
-    return { ...chosen, upi_id: chosen.upi_id || DEFAULT_UPI_ID };
+    return { ...chosen, upi_id: chosen.upi_id || "" };
   }
   return {
     slot_id: "DEFAULT",
     label: "Default UPI",
     type: "DYNAMIC_QR",
-    upi_id: DEFAULT_UPI_ID,
+    upi_id: isPlaceholderVpa(DEFAULT_UPI_ID) ? "" : DEFAULT_UPI_ID,
     qr_url: "",
-    active: true
+    active: !isPlaceholderVpa(DEFAULT_UPI_ID)
   };
 }
 
+// Per UwinPay spec: exclude `sign` and empty values from signing/verification
 function buildBaseString(payload) {
   return Object.keys(payload || {})
-    .filter((key) => key !== "sign" && payload[key] !== undefined && payload[key] !== null)
+    .filter((key) => {
+      if (key === "sign") return false;
+      const val = payload[key];
+      if (val === undefined || val === null) return false;
+      if (typeof val === "string" && val.trim() === "") return false;
+      return true;
+    })
     .sort()
     .map((key) => `${key}=${typeof payload[key] === "object" ? JSON.stringify(payload[key]) : payload[key]}`)
     .join("&");
@@ -667,12 +708,24 @@ async function createUwinpayOrder({ orderId, amountStr, note, notifyUrl, returnU
   }
   const d = data?.data || data || {};
   const paymentUrl = String(d?.pay_link || d?.payUrl || d?.pay_url || d?.checkout_url || d?.url || "").trim();
-  if (!paymentUrl) throw new Error("UwinPay returned no payment URL");
+  const reference = String(d?.reference || "").trim();
+  const extraParsed = parseUwinpayExtra(d?.extra);
+  const upiDeeplink = /^upi:\/\//i.test(reference) ? reference : extraParsed.upi;
+
+  if (!paymentUrl && !upiDeeplink) {
+    throw new Error("UwinPay returned no payment URL or deeplink");
+  }
   return {
     external_order_no: String(d?.order_no || d?.orderNo || orderId),
     external_amount: d?.amount !== undefined ? String(d.amount).trim() : "",
     payment_url: paymentUrl,
-    reference: String(d?.reference || "").trim()
+    reference,
+    upi_deeplink: upiDeeplink,
+    app_deeplinks: {
+      paytm: extraParsed.paytm,
+      phonepe: extraParsed.phonepe,
+      gpay: extraParsed.gpay
+    }
   };
 }
 
@@ -870,20 +923,28 @@ app.post("/api/h2h/create-order", async (req, res) => {
     }
 
     const slot = ext
-      ? { slot_id: "UWINPAY", type: "DYNAMIC_QR", upi_id: DEFAULT_UPI_ID, qr_url: "" }
+      ? { slot_id: "UWINPAY", type: "DYNAMIC_QR", upi_id: "", qr_url: "" }
       : pickPaymentOptionForMerchant(merchant.merchant_id, body.slot_id || "");
+
+    const requestedVpa = String(body.upi_vpa || "").trim();
+    const effectiveVpa = ext
+      ? (isPlaceholderVpa(requestedVpa) ? "" : requestedVpa)
+      : (isPlaceholderVpa(requestedVpa) ? slot.upi_id : requestedVpa);
 
     const order = {
       order_id: orderId,
       external_order_no: ext?.external_order_no || "",
       external_amount: ext?.external_amount || "",
       external_payment_url: ext?.payment_url || "",
+      uwinpay_reference: ext?.reference || "",
+      upi_deeplink: ext?.upi_deeplink || "",
+      app_deeplinks: ext?.app_deeplinks || { paytm: "", phonepe: "", gpay: "" },
       merchant_id: merchant.merchant_id,
       merchant_name: merchant.name,
       merchant_order_id: String(body.merchant_order_id || orderId).trim(),
       amount: amountStr,
       note: String(body.note || `Order ${orderId}`).trim(),
-      upi_vpa: String(body.upi_vpa || slot.upi_id || DEFAULT_UPI_ID).trim(),
+      upi_vpa: effectiveVpa,
       qr_url: slot.qr_url || "",
       payment_type: slot.type || "DYNAMIC_QR",
       payment_slot: slot.slot_id,
@@ -1234,15 +1295,25 @@ app.get("/pay", (req, res) => {
     return res.status(404).type("html").send("<h2>Order Not Found</h2>");
   }
   const amountStr = Number(order.amount || 0).toFixed(2);
-  const vpa = order.upi_vpa || DEFAULT_UPI_ID;
-  const upiQuery = new URLSearchParams({
-    pa: vpa,
-    pn: MERCHANT_DISPLAY_NAME,
-    tr: order.order_id,
-    tn: `Order ${order.order_id}`,
-    am: order.external_amount || amountStr,
-    cu: "INR"
-  }).toString();
+  const vpa = !isPlaceholderVpa(order.upi_vpa) ? order.upi_vpa : "";
+  const upiQuery = vpa
+    ? new URLSearchParams({
+        pa: vpa,
+        pn: MERCHANT_DISPLAY_NAME,
+        tr: order.order_id,
+        tn: `Order ${order.order_id}`,
+        am: order.external_amount || amountStr,
+        cu: "INR"
+      }).toString()
+    : "";
+
+  const links = {
+    paytm: order.app_deeplinks?.paytm || (upiQuery ? `paytmmp://pay?${upiQuery}` : ""),
+    phonepe: order.app_deeplinks?.phonepe || (upiQuery ? `phonepe://pay?${upiQuery}` : ""),
+    gpay: order.app_deeplinks?.gpay || (upiQuery ? `tez://upi/pay?${upiQuery}` : ""),
+    other: order.upi_deeplink || (upiQuery ? `upi://pay?${upiQuery}` : ""),
+    hosted: order.external_payment_url || ""
+  };
 
   return res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
@@ -1258,6 +1329,7 @@ app.get("/pay", (req, res) => {
     .amount { font-size: 30px; font-weight: 700; color: #2b67c4; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
     .btn { padding: 14px; border-radius: 12px; border: 1px solid #e5e7eb; background: #fff; font-weight: 600; cursor: pointer; }
+    .btn-primary { grid-column: 1 / -1; background: #4a73f3; color: #fff; border-color: #4a73f3; }
   </style>
 </head>
 <body>
@@ -1271,20 +1343,32 @@ app.get("/pay", (req, res) => {
     <div class="card" id="payBox">
       <div>Choose a payment method to pay</div>
       <div class="grid">
-        <button class="btn" onclick="openUpi('paytm')">Paytm</button>
-        <button class="btn" onclick="openUpi('phonepe')">PhonePe</button>
-        <button class="btn" onclick="openUpi('gpay')">G Pay</button>
-        <button class="btn" onclick="openUpi('other')">Any UPI</button>
+        ${links.hosted ? `<button class="btn btn-primary" onclick="openHosted()">Open UwinPay Checkout</button>` : ""}
+        ${links.paytm ? `<button class="btn" onclick="openLink('paytm')">Paytm</button>` : ""}
+        ${links.phonepe ? `<button class="btn" onclick="openLink('phonepe')">PhonePe</button>` : ""}
+        ${links.gpay ? `<button class="btn" onclick="openLink('gpay')">G Pay</button>` : ""}
+        ${links.other ? `<button class="btn" onclick="openLink('other')">Any UPI</button>` : ""}
       </div>
-      <div id="pollNote" style="margin-top:12px;font-size:12px;color:#6b7280;">Waiting for payment confirmation...</div>
+      <div id="pollNote" style="margin-top:12px;font-size:12px;color:#6b7280;">
+        ${!links.other && !links.hosted ? "No active UPI deeplink or checkout URL returned for this order." : "Waiting for payment confirmation..."}
+      </div>
     </div>
   </div>
   <script>
     const orderId = ${JSON.stringify(order.order_id)};
-    const q = ${JSON.stringify(upiQuery)};
-    function openUpi(app) {
-      const map = { paytm: "paytmmp://pay?" + q, phonepe: "phonepe://pay?" + q, gpay: "tez://upi/pay?" + q, other: "upi://pay?" + q };
-      window.location.href = map[app] || map.other;
+    const links = ${JSON.stringify(links)};
+    function openHosted() {
+      if (links.hosted) window.location.href = links.hosted;
+    }
+    function openLink(app) {
+      const target = links[app] || links.other || links.hosted;
+      if (!target) return;
+      window.location.href = target;
+      if (links.hosted && target !== links.hosted) {
+        setTimeout(() => {
+          if (document.visibilityState === "visible") window.location.href = links.hosted;
+        }, 1800);
+      }
     }
     const timer = setInterval(async () => {
       try {
