@@ -94,6 +94,16 @@ function hashPassword(plain) {
   return crypto.createHash("sha256").update(String(plain)).digest("hex");
 }
 
+function generateWebhookSecret() {
+  return crypto.randomBytes(32).toString("base64");
+}
+
+function maskSecret(secret = "") {
+  const s = String(secret || "").trim();
+  if (!s) return "";
+  return s.length <= 6 ? "••••••" : `••••${s.slice(-6)}`;
+}
+
 function escapeHtmlAttr(val) {
   return String(val || "")
     .replace(/&/g, "&amp;")
@@ -254,6 +264,8 @@ const defaultMerchant = {
   password_hash: hashPassword(process.env.DEFAULT_MERCHANT_PASS || "Merchant@12345"),
   api_key: (process.env.DEFAULT_MERCHANT_API_KEY || "mk_live_novapay_demo").trim(),
   webhook_secret: WEBHOOK_SECRET,
+  previous_webhook_secret: "",
+  webhook_secret_rotated_at: "",
   callback_url: (process.env.MERCHANT_CALLBACK_URL || "").trim(),
   payment_mode: "ROTATE_ALL",
   fee_percent: 0,
@@ -294,6 +306,9 @@ function hydratePortalState(raw) {
       ...m,
       login_id: String(m.login_id || m.merchant_id || "").toLowerCase(),
       password_hash: m.password_hash || hashPassword("Merchant@12345"),
+      webhook_secret: String(m.webhook_secret || "").trim() || WEBHOOK_SECRET,
+      previous_webhook_secret: String(m.previous_webhook_secret || "").trim(),
+      webhook_secret_rotated_at: m.webhook_secret_rotated_at || "",
       payment_mode: m.payment_mode || "ROTATE_ALL",
       fee_percent: Number(m.fee_percent || 0),
       balance: Number(m.balance || 0),
@@ -435,6 +450,15 @@ function getMerchantById(id) {
   );
 }
 
+function toSafeMerchant(merchant) {
+  const { password_hash, webhook_secret, previous_webhook_secret, ...safe } = merchant;
+  return {
+    ...safe,
+    has_webhook_secret: Boolean(webhook_secret),
+    webhook_secret_masked: maskSecret(webhook_secret)
+  };
+}
+
 function pickPaymentOptionForMerchant(merchantId, requestedSlotId = "") {
   const activeSlots = portalState.paymentSlots.filter((s) => s.active && (s.upi_id || s.qr_url));
   const merchant = portalState.merchants.find((m) => m.merchant_id === merchantId);
@@ -463,7 +487,7 @@ function pickPaymentOptionForMerchant(merchantId, requestedSlotId = "") {
   };
 }
 
-// Per UwinPay spec: exclude `sign` and empty values from signing/verification
+// Deterministic ASCII key sort; exclude `sign` and empty values
 function buildBaseString(payload) {
   return Object.keys(payload || {})
     .filter((key) => {
@@ -478,9 +502,10 @@ function buildBaseString(payload) {
     .join("&");
 }
 
+// Outbound merchant webhooks use HMAC-SHA256 encoded as Base64
 function signHmacPayload(payload, secret) {
   if (!secret) return "";
-  return crypto.createHmac("sha256", secret).update(buildBaseString(payload)).digest("hex");
+  return crypto.createHmac("sha256", secret).update(buildBaseString(payload)).digest("base64");
 }
 
 function signUwinpayParams(params) {
@@ -814,6 +839,7 @@ app.get("/health", (_req, res) => {
   res.json({
     ok: true,
     service: "novapay-single-gateway",
+    webhookSigning: "HMAC-SHA256-BASE64",
     storageEngine: USE_PG ? "postgresql" : "json_file",
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
     enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
@@ -838,9 +864,8 @@ app.get("/api/debug/uwinpay-config", (_req, res) => {
   });
 });
 
-// Auth (supports both email and login_id)
-app.post("/api/auth/login", (req, res) => {
-  const role = String(req.body?.role || "merchant").toLowerCase();
+function handleAuthLogin(req, res, forcedRole = "") {
+  const role = String(forcedRole || req.body?.role || "merchant").toLowerCase();
   const identifier = String(req.body?.email || req.body?.login_id || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
 
@@ -860,19 +885,17 @@ app.post("/api/auth/login", (req, res) => {
   if (!m || m.active === false) {
     return res.status(401).json({ ok: false, error: "Invalid merchant credentials" });
   }
-  const { password_hash, webhook_secret, ...safe } = m;
   return res.json({
     ok: true,
     token: signSessionToken({ role: "merchant", merchantId: m.merchant_id, exp: Date.now() + 7 * 86400000 }),
-    merchant: safe,
+    merchant: toSafeMerchant(m),
     usdt_rate: portalState.usdtRate
   });
-});
+}
 
-app.post("/api/merchant/login", (req, res) => {
-  req.body = { ...req.body, role: "merchant" };
-  return app._router.handle(req, res, () => {});
-});
+// Auth (supports both email and login_id)
+app.post("/api/auth/login", (req, res) => handleAuthLogin(req, res));
+app.post("/api/merchant/login", (req, res) => handleAuthLogin(req, res, "merchant"));
 
 // Local payment slot rotation
 app.get("/api/payment-options", async (req, res) => {
@@ -1160,7 +1183,7 @@ app.post("/api/payout/webhook", async (req, res) => {
 
 // Admin & Merchant routes
 app.get("/api/admin/overview", requireAdmin, (_req, res) => {
-  const merchantsList = portalState.merchants.map(({ password_hash, ...rest }) => rest);
+  const merchantsList = portalState.merchants.map(toSafeMerchant);
   const ordersList = Array.from(orders.values()).sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
   const bankPayoutsList = Array.from(payouts.values()).sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
   return res.json({
@@ -1202,13 +1225,19 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
   if (!name) return res.status(400).json({ ok: false, error: "Merchant name is required" });
   const merchantId = `MERCH_${Date.now().toString(36).toUpperCase()}`;
   const password = String(req.body?.password || "").trim() || crypto.randomBytes(6).toString("hex");
+  const webhookSecret =
+    String(req.body?.webhook_secret || "").trim() ||
+    generateWebhookSecret();
+
   const merchant = {
     merchant_id: merchantId,
     name,
     login_id: String(req.body?.login_id || `user_${merchantId.toLowerCase()}`).trim().toLowerCase(),
     password_hash: hashPassword(password),
     api_key: `np_live_${crypto.randomBytes(12).toString("hex")}`,
-    webhook_secret: String(req.body?.webhook_secret || "").trim() || WEBHOOK_SECRET,
+    webhook_secret: webhookSecret,
+    previous_webhook_secret: "",
+    webhook_secret_rotated_at: "",
     callback_url: String(req.body?.callback_url || "").trim(),
     payment_mode: String(req.body?.payment_mode || "ROTATE_ALL").trim(),
     fee_percent: Number(req.body?.fee_percent || 0),
@@ -1218,8 +1247,13 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
   };
   portalState.merchants.push(merchant);
   await persistPortalState();
-  const { password_hash, ...safe } = merchant;
-  return res.json({ ok: true, merchant: safe, generated_password: password });
+
+  return res.json({
+    ok: true,
+    merchant: toSafeMerchant(merchant),
+    webhook_secret: webhookSecret,
+    generated_password: password
+  });
 });
 
 app.post("/api/admin/orders/:orderId/settle", requireAdmin, async (req, res) => {
@@ -1270,14 +1304,62 @@ app.post("/api/admin/reconcile-statement", requireAdmin, async (req, res) => {
 
 app.get("/api/merchant/dashboard", requireMerchant, (req, res) => {
   const mid = req.merchant.merchant_id;
-  const { password_hash, webhook_secret, ...safe } = req.merchant;
   return res.json({
     ok: true,
-    merchant: safe,
+    merchant: toSafeMerchant(req.merchant),
     usdt_rate: portalState.usdtRate,
     orders: Array.from(orders.values()).filter((o) => o.merchant_id === mid),
     withdrawals: portalState.withdrawals.filter((w) => w.merchant_id === mid),
     payouts: Array.from(payouts.values()).filter((p) => p.merchant_id === mid)
+  });
+});
+
+// Reveal full webhook_secret after re-verifying merchant password
+app.post("/api/merchant/webhook-secret/reveal", requireMerchant, (req, res) => {
+  const password = String(req.body?.password || "");
+  if (!password) {
+    return res.status(400).json({ ok: false, error: "Password is required to reveal webhook secret." });
+  }
+  const merchant = portalState.merchants.find((m) => m.merchant_id === req.merchant.merchant_id);
+  if (!merchant || merchant.active === false) {
+    return res.status(404).json({ ok: false, error: "Merchant not found." });
+  }
+  if (merchant.password_hash !== hashPassword(password)) {
+    return res.status(401).json({ ok: false, error: "Invalid credentials." });
+  }
+  const secret = String(merchant.webhook_secret || "").trim() || WEBHOOK_SECRET;
+  if (!secret) {
+    return res.status(404).json({ ok: false, error: "No webhook secret configured for this merchant." });
+  }
+  return res.json({
+    ok: true,
+    merchant_id: merchant.merchant_id,
+    webhook_secret: secret,
+    webhook_secret_masked: maskSecret(secret)
+  });
+});
+
+// Rotate merchant webhook_secret and persist to DB/JSON
+app.post("/api/merchant/webhook-secret/rotate", requireMerchant, async (req, res) => {
+  const merchant = portalState.merchants.find((m) => m.merchant_id === req.merchant.merchant_id);
+  if (!merchant || merchant.active === false) {
+    return res.status(404).json({ ok: false, error: "Merchant not found." });
+  }
+  const nextSecret = generateWebhookSecret();
+  const rotatedAt = new Date().toISOString();
+
+  merchant.previous_webhook_secret = merchant.webhook_secret || WEBHOOK_SECRET || "";
+  merchant.webhook_secret = nextSecret;
+  merchant.webhook_secret_rotated_at = rotatedAt;
+
+  await persistPortalState();
+  return res.json({
+    ok: true,
+    merchant_id: merchant.merchant_id,
+    webhook_secret: nextSecret,
+    webhook_secret_masked: maskSecret(nextSecret),
+    webhook_secret_rotated_at: rotatedAt,
+    warning: "Update your game server webhook verifier immediately; old signatures will stop matching."
   });
 });
 
