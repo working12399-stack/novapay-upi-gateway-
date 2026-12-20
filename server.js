@@ -39,7 +39,14 @@ const pool = USE_PG
 const UWINPAY_MERCHANT_CODE_DEFAULT = "900851";
 const UWINPAY_BASE_URL_DEFAULT = "https://in-v2.uwinpay.com";
 
-const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim();
+// Single global HMAC-SHA256 Base64 signing key shared by all merchants
+const WEBHOOK_SIGNING_KEY = (
+  process.env.WEBHOOK_SIGNING_KEY ||
+  process.env.WEBHOOK_SECRET ||
+  ""
+).trim();
+const WEBHOOK_SECRET = WEBHOOK_SIGNING_KEY;
+
 const SESSION_SECRET = (
   process.env.SESSION_SECRET ||
   process.env.MERCHANT_AUTH_SECRET ||
@@ -92,10 +99,6 @@ const ENFORCE_UWINPAY_CALLBACK_SIG =
 
 function hashPassword(plain) {
   return crypto.createHash("sha256").update(String(plain)).digest("hex");
-}
-
-function generateWebhookSecret() {
-  return crypto.randomBytes(32).toString("base64");
 }
 
 function maskSecret(secret = "") {
@@ -263,7 +266,7 @@ const defaultMerchant = {
   login_id: (process.env.DEFAULT_MERCHANT_USER || "merchant@novapay.local").trim().toLowerCase(),
   password_hash: hashPassword(process.env.DEFAULT_MERCHANT_PASS || "Merchant@12345"),
   api_key: (process.env.DEFAULT_MERCHANT_API_KEY || "mk_live_novapay_demo").trim(),
-  webhook_secret: WEBHOOK_SECRET,
+  webhook_secret: "",
   previous_webhook_secret: "",
   webhook_secret_rotated_at: "",
   callback_url: (process.env.MERCHANT_CALLBACK_URL || "").trim(),
@@ -306,9 +309,9 @@ function hydratePortalState(raw) {
       ...m,
       login_id: String(m.login_id || m.merchant_id || "").toLowerCase(),
       password_hash: m.password_hash || hashPassword("Merchant@12345"),
-      webhook_secret: String(m.webhook_secret || "").trim() || WEBHOOK_SECRET,
-      previous_webhook_secret: String(m.previous_webhook_secret || "").trim(),
-      webhook_secret_rotated_at: m.webhook_secret_rotated_at || "",
+      webhook_secret: "",
+      previous_webhook_secret: "",
+      webhook_secret_rotated_at: "",
       payment_mode: m.payment_mode || "ROTATE_ALL",
       fee_percent: Number(m.fee_percent || 0),
       balance: Number(m.balance || 0),
@@ -454,8 +457,10 @@ function toSafeMerchant(merchant) {
   const { password_hash, webhook_secret, previous_webhook_secret, ...safe } = merchant;
   return {
     ...safe,
-    has_webhook_secret: Boolean(webhook_secret),
-    webhook_secret_masked: maskSecret(webhook_secret)
+    has_signing_key: Boolean(WEBHOOK_SIGNING_KEY),
+    signing_key_masked: maskSecret(WEBHOOK_SIGNING_KEY),
+    has_webhook_secret: Boolean(WEBHOOK_SIGNING_KEY),
+    webhook_secret_masked: maskSecret(WEBHOOK_SIGNING_KEY)
   };
 }
 
@@ -602,7 +607,7 @@ async function deliverMerchantCallbackWithRetry(merchant, order, maxAttempts = 3
   const targetUrl = order.notify_url || merchant?.callback_url || "";
   if (!targetUrl) return { forwarded: false, reason: "no_callback_url", attempts: [] };
 
-  const secret = merchant?.webhook_secret || WEBHOOK_SECRET;
+  const secret = WEBHOOK_SIGNING_KEY;
   const eventId = `EVT_${order.order_id}_${order.status}`;
   const attempts = [];
 
@@ -840,6 +845,7 @@ app.get("/health", (_req, res) => {
     ok: true,
     service: "novapay-single-gateway",
     webhookSigning: "HMAC-SHA256-BASE64",
+    signingKeyScope: "GLOBAL",
     storageEngine: USE_PG ? "postgresql" : "json_file",
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
     enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
@@ -859,6 +865,7 @@ app.get("/api/debug/uwinpay-config", (_req, res) => {
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
     hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
     hasPublicKey: Boolean(UWINPAY_PUBLIC_KEY),
+    hasGlobalSigningKey: Boolean(WEBHOOK_SIGNING_KEY),
     ordersCount: orders.size,
     payoutsCount: payouts.size
   });
@@ -1225,9 +1232,6 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
   if (!name) return res.status(400).json({ ok: false, error: "Merchant name is required" });
   const merchantId = `MERCH_${Date.now().toString(36).toUpperCase()}`;
   const password = String(req.body?.password || "").trim() || crypto.randomBytes(6).toString("hex");
-  const webhookSecret =
-    String(req.body?.webhook_secret || "").trim() ||
-    generateWebhookSecret();
 
   const merchant = {
     merchant_id: merchantId,
@@ -1235,7 +1239,7 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
     login_id: String(req.body?.login_id || `user_${merchantId.toLowerCase()}`).trim().toLowerCase(),
     password_hash: hashPassword(password),
     api_key: `np_live_${crypto.randomBytes(12).toString("hex")}`,
-    webhook_secret: webhookSecret,
+    webhook_secret: "",
     previous_webhook_secret: "",
     webhook_secret_rotated_at: "",
     callback_url: String(req.body?.callback_url || "").trim(),
@@ -1251,7 +1255,7 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
   return res.json({
     ok: true,
     merchant: toSafeMerchant(merchant),
-    webhook_secret: webhookSecret,
+    signing_key_scope: "GLOBAL",
     generated_password: password
   });
 });
@@ -1314,11 +1318,11 @@ app.get("/api/merchant/dashboard", requireMerchant, (req, res) => {
   });
 });
 
-// Reveal full webhook_secret after re-verifying merchant password
+// Reveal global webhook signing key after re-verifying merchant password
 app.post("/api/merchant/webhook-secret/reveal", requireMerchant, (req, res) => {
   const password = String(req.body?.password || "");
   if (!password) {
-    return res.status(400).json({ ok: false, error: "Password is required to reveal webhook secret." });
+    return res.status(400).json({ ok: false, error: "Password is required to reveal webhook signing key." });
   }
   const merchant = portalState.merchants.find((m) => m.merchant_id === req.merchant.merchant_id);
   if (!merchant || merchant.active === false) {
@@ -1327,39 +1331,25 @@ app.post("/api/merchant/webhook-secret/reveal", requireMerchant, (req, res) => {
   if (merchant.password_hash !== hashPassword(password)) {
     return res.status(401).json({ ok: false, error: "Invalid credentials." });
   }
-  const secret = String(merchant.webhook_secret || "").trim() || WEBHOOK_SECRET;
-  if (!secret) {
-    return res.status(404).json({ ok: false, error: "No webhook secret configured for this merchant." });
+  if (!WEBHOOK_SIGNING_KEY) {
+    return res.status(404).json({ ok: false, error: "Global webhook signing key is not configured." });
   }
+  const masked = maskSecret(WEBHOOK_SIGNING_KEY);
   return res.json({
     ok: true,
     merchant_id: merchant.merchant_id,
-    webhook_secret: secret,
-    webhook_secret_masked: maskSecret(secret)
+    signing_key: WEBHOOK_SIGNING_KEY,
+    signing_key_masked: masked,
+    webhook_secret: WEBHOOK_SIGNING_KEY,
+    webhook_secret_masked: masked
   });
 });
 
-// Rotate merchant webhook_secret and persist to DB/JSON
-app.post("/api/merchant/webhook-secret/rotate", requireMerchant, async (req, res) => {
-  const merchant = portalState.merchants.find((m) => m.merchant_id === req.merchant.merchant_id);
-  if (!merchant || merchant.active === false) {
-    return res.status(404).json({ ok: false, error: "Merchant not found." });
-  }
-  const nextSecret = generateWebhookSecret();
-  const rotatedAt = new Date().toISOString();
-
-  merchant.previous_webhook_secret = merchant.webhook_secret || WEBHOOK_SECRET || "";
-  merchant.webhook_secret = nextSecret;
-  merchant.webhook_secret_rotated_at = rotatedAt;
-
-  await persistPortalState();
-  return res.json({
-    ok: true,
-    merchant_id: merchant.merchant_id,
-    webhook_secret: nextSecret,
-    webhook_secret_masked: maskSecret(nextSecret),
-    webhook_secret_rotated_at: rotatedAt,
-    warning: "Update your game server webhook verifier immediately; old signatures will stop matching."
+// Global signing key is managed by admin; per-merchant rotation is disabled
+app.post("/api/merchant/webhook-secret/rotate", requireMerchant, (_req, res) => {
+  return res.status(403).json({
+    ok: false,
+    error: "Webhook signing key is shared globally and managed by admin."
   });
 });
 
