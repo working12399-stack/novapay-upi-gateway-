@@ -5,146 +5,64 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NovaPay — H2H UPI Checkout</title>
   <style>
-    * {
-      box-sizing: border-box;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    }
-    body {
-      margin: 0;
-      padding: 16px;
-      background: #f4f6fb;
-      color: #161b26;
-    }
-    .container {
-      max-width: 540px;
-      margin: 0 auto;
-    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+    body { margin: 0; padding: 16px; background: #f4f6fb; color: #161b26; }
+    .container { max-width: 540px; margin: 0 auto; }
     .card {
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 16px;
-      box-shadow: 0 2px 10px rgba(16, 24, 40, 0.06);
-      border: 1px solid #eaecf0;
+      background: #ffffff; border-radius: 12px; padding: 18px; margin-bottom: 16px;
+      box-shadow: 0 2px 10px rgba(16, 24, 40, 0.06); border: 1px solid #eaecf0;
     }
-    h1 {
-      font-size: 20px;
-      margin: 0 0 6px;
-    }
-    .sub {
-      font-size: 13px;
-      color: #667085;
-      margin: 0 0 14px;
-    }
-    label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      margin-bottom: 5px;
-      color: #344054;
-    }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    .sub { font-size: 13px; color: #667085; margin: 0 0 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; color: #344054; }
     input {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid #d0d5dd;
-      border-radius: 8px;
-      font-size: 14px;
-      margin-bottom: 12px;
+      width: 100%; padding: 10px 12px; border: 1px solid #d0d5dd;
+      border-radius: 8px; font-size: 14px; margin-bottom: 12px;
     }
     button {
-      width: 100%;
-      padding: 11px 14px;
-      border: none;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      background: #1d4ed8;
-      color: #ffffff;
-      margin-bottom: 8px;
+      width: 100%; padding: 11px 14px; border: none; border-radius: 8px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      background: #1d4ed8; color: #ffffff; margin-bottom: 8px;
     }
-    button.secondary {
-      background: #eef2ff;
-      color: #1d4ed8;
-    }
-    button.success {
-      background: #047857;
-      color: #ffffff;
-    }
+    button.secondary { background: #eef2ff; color: #1d4ed8; }
+    button.success { background: #047857; color: #ffffff; }
     .btn-link {
-      display: block;
-      text-align: center;
-      text-decoration: none;
-      width: 100%;
-      padding: 11px 14px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      background: #0f766e;
-      color: #ffffff;
-      margin-bottom: 8px;
+      display: block; text-align: center; text-decoration: none; width: 100%;
+      padding: 11px 14px; border-radius: 8px; font-size: 14px; font-weight: 600;
+      background: #0f766e; color: #ffffff; margin-bottom: 8px;
     }
     .alert-error {
-      background: #fef2f2;
-      color: #b42318;
-      border: 1px solid #fecdca;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      word-break: break-word;
-      display: none;
-      margin-bottom: 10px;
+      background: #fef2f2; color: #b42318; border: 1px solid #fecdca;
+      padding: 10px 12px; border-radius: 8px; font-size: 13px;
+      word-break: break-word; display: none; margin-bottom: 10px;
     }
     .alert-info {
-      background: #eff6ff;
-      color: #1e40af;
-      border: 1px solid #bfdbfe;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      display: none;
-      margin-bottom: 10px;
+      background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;
+      padding: 10px 12px; border-radius: 8px; font-size: 13px;
+      display: none; margin-bottom: 10px;
     }
     .order-box {
-      background: #f9fafb;
-      border: 1px solid #e4e7ec;
-      border-radius: 8px;
-      padding: 12px;
-      font-size: 13px;
-      margin-top: 10px;
+      background: #f9fafb; border: 1px solid #e4e7ec; border-radius: 8px;
+      padding: 12px; font-size: 13px; margin-top: 10px;
     }
-    .row {
-      margin-bottom: 6px;
-      word-break: break-all;
-    }
+    .row { margin-bottom: 6px; word-break: break-all; }
     .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      background: #fef3c7;
-      color: #92400e;
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; background: #fef3c7; color: #92400e;
     }
-    .badge.paid {
-      background: #d1fae5;
-      color: #065f46;
-    }
-    .badge.expired {
-      background: #fee2e2;
-      color: #991b1b;
-    }
+    .badge.paid { background: #d1fae5; color: #065f46; }
+    .badge.expired { background: #fee2e2; color: #991b1b; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="card">
       <h1>NovaPay H2H UPI Checkout</h1>
-      <p class="sub">Create a UPI order, view order &amp; deeplink details, open your UPI app, and confirm payment with UTR.</p>
+      <p class="sub">Create a UPI order, launch your UPI app or <code>/pay</code> page, submit UTR if needed, and track automatic webhook reconciliation.</p>
 
       <form id="createOrderForm">
         <label for="amount">Amount (INR ₹)</label>
-        <input id="amount" type="number" step="0.01" min="1" value="300.00" required />
+        <input id="amount" type="number" step="0.01" min="1" value="100.00" required />
 
         <label for="merchantOrderId">Merchant Order ID</label>
         <input id="merchantOrderId" type="text" value="ORD-1001" required />
@@ -152,13 +70,13 @@
         <label for="note">Payment Note</label>
         <input id="note" type="text" value="Website Checkout Order" />
 
-        <label for="upiId">Override UPI ID (Optional)</label>
-        <input id="upiId" type="text" placeholder="Uses server UPI_ID if blank" />
+        <label for="upiId">Override UPI VPA (Optional)</label>
+        <input id="upiId" type="text" placeholder="Uses UwinPay / server UPI if blank" />
 
         <label for="notifyUrl">Webhook Notify URL (Optional)</label>
         <input id="notifyUrl" type="url" placeholder="https://your-webhook-url.example.com" />
 
-        <button type="submit" id="createBtn">Create UPI Order &amp; Open Checkout</button>
+        <button type="submit" id="createBtn">Create UPI Order</button>
       </form>
 
       <div id="errorBox" class="alert-error"></div>
@@ -172,15 +90,16 @@
         <div class="row"><strong>Status:</strong> <span id="outStatus" class="badge">NO ORDER</span></div>
         <div class="row"><strong>Deeplink:</strong> <span id="outDeeplink">—</span></div>
 
+        <a id="openPayPageBtn" class="btn-link" style="background:#1d4ed8;" href="javascript:void(0)">Open /pay Checkout Page</a>
         <a id="openUpiBtn" class="btn-link" href="javascript:void(0)">Open UPI App</a>
         <button type="button" class="secondary" id="copyDeeplinkBtn">Copy UPI Deeplink</button>
         <button type="button" class="secondary" id="refreshStatusBtn">Refresh Order Status</button>
 
         <hr style="border: none; border-top: 1px solid #e4e7ec; margin: 12px 0;" />
 
-        <label for="utrInput">UTR / Reference Number</label>
+        <label for="utrInput">UTR / Reference Number (Optional)</label>
         <input id="utrInput" type="text" placeholder="Enter 12-digit UTR after paying" />
-        <button type="button" class="success" id="confirmPaidBtn">Confirm Payment (Mark PAID)</button>
+        <button type="button" class="success" id="submitUtrBtn">Submit UTR Reference</button>
       </div>
     </div>
   </div>
@@ -197,11 +116,12 @@
     const outUtr = document.getElementById("outUtr");
     const outStatus = document.getElementById("outStatus");
     const outDeeplink = document.getElementById("outDeeplink");
+    const openPayPageBtn = document.getElementById("openPayPageBtn");
     const openUpiBtn = document.getElementById("openUpiBtn");
     const copyDeeplinkBtn = document.getElementById("copyDeeplinkBtn");
     const refreshStatusBtn = document.getElementById("refreshStatusBtn");
     const utrInput = document.getElementById("utrInput");
-    const confirmPaidBtn = document.getElementById("confirmPaidBtn");
+    const submitUtrBtn = document.getElementById("submitUtrBtn");
 
     let currentOrderId = null;
     let currentDeeplink = "";
@@ -226,29 +146,30 @@
     }
 
     function setStatusBadge(status) {
-      outStatus.textContent = status;
+      const st = String(status || "NO ORDER").toUpperCase();
+      outStatus.textContent = st;
       outStatus.className = "badge";
-      if (status === "PAID") outStatus.classList.add("paid");
-      if (status === "EXPIRED") outStatus.classList.add("expired");
+      if (st === "PAID" || st === "SUCCESS") outStatus.classList.add("paid");
+      if (st === "EXPIRED" || st === "FAILED") outStatus.classList.add("expired");
     }
 
     async function parseJsonSafe(res) {
       const text = await res.text();
-      try {
-        return JSON.parse(text);
-      } catch {
-        throw new Error(`Unexpected response (HTTP ${res.status}): ${text.slice(0, 140)}`);
-      }
+      try { return JSON.parse(text); }
+      catch { throw new Error(`Unexpected response (HTTP ${res.status}): ${text.slice(0, 140)}`); }
     }
 
     function renderOrder(data) {
       currentOrderId = data.order_id;
-      currentDeeplink = data.deeplink || currentDeeplink;
+      currentDeeplink = data.external_upi_intent || data.deeplink || data.external_payment_url || currentDeeplink;
+      const payUrl = data.checkout_url || (data.order_id ? `/pay?order_id=${encodeURIComponent(data.order_id)}` : "javascript:void(0)");
 
       outOrderId.textContent = data.order_id || "—";
       outMerchantOrderId.textContent = data.merchant_order_id || "—";
       outAmount.textContent = data.amount || "—";
-      outUtr.textContent = data.utr || "—";
+      outUtr.textContent = data.utr || data.submitted_utr || "—";
+      openPayPageBtn.href = payUrl;
+
       if (currentDeeplink) {
         outDeeplink.textContent = currentDeeplink;
         openUpiBtn.href = currentDeeplink;
@@ -267,7 +188,7 @@
           amount: document.getElementById("amount").value.trim(),
           merchant_order_id: document.getElementById("merchantOrderId").value.trim(),
           note: document.getElementById("note").value.trim(),
-          upi_id: document.getElementById("upiId").value.trim() || undefined,
+          upi_vpa: document.getElementById("upiId").value.trim() || undefined,
           notify_url: document.getElementById("notifyUrl").value.trim() || undefined,
         };
 
@@ -283,20 +204,17 @@
         }
 
         renderOrder(json.data);
-        showInfo("Order created! Use 'Open UPI App' or copy the deeplink below, then enter UTR and confirm.");
+        showInfo("Order created! Open /pay or your UPI app; PAID status updates automatically via webhook/polling.");
       } catch (err) {
         showError(err.message || "Failed to create order");
       } finally {
         createBtn.disabled = false;
-        createBtn.textContent = "Create UPI Order & Open Checkout";
+        createBtn.textContent = "Create UPI Order";
       }
     });
 
     copyDeeplinkBtn.addEventListener("click", async () => {
-      if (!currentDeeplink) {
-        showError("Create an order first to get a UPI deeplink.");
-        return;
-      }
+      if (!currentDeeplink) return showError("Create an order first to get a UPI deeplink.");
       try {
         await navigator.clipboard.writeText(currentDeeplink);
         showInfo("UPI deeplink copied to clipboard.");
@@ -306,55 +224,33 @@
     });
 
     refreshStatusBtn.addEventListener("click", async () => {
-      if (!currentOrderId) {
-        showError("No active order yet.");
-        return;
-      }
+      if (!currentOrderId) return showError("No active order yet.");
       clearMessages();
       try {
-        const res = await fetch(`/api/h2h/status/${encodeURIComponent(currentOrderId)}`);
+        const res = await fetch(`/api/h2h/order/${encodeURIComponent(currentOrderId)}`, { cache: "no-store" });
         const json = await parseJsonSafe(res);
-        if (!res.ok || !json.data) {
-          throw new Error(json.message || "Failed to check status");
-        }
+        if (!res.ok || !json.data) throw new Error(json.message || "Failed to check status");
         renderOrder(json.data);
         showInfo(`Latest status: ${json.data.status}`);
-      } catch (err) {
-        showError(err.message);
-      }
+      } catch (err) { showError(err.message); }
     });
 
-    confirmPaidBtn.addEventListener("click", async () => {
-      if (!currentOrderId) {
-        showError("No active order yet.");
-        return;
-      }
+    submitUtrBtn.addEventListener("click", async () => {
+      if (!currentOrderId) return showError("No active order yet.");
       clearMessages();
-      confirmPaidBtn.disabled = true;
-      confirmPaidBtn.textContent = "Confirming...";
-
+      submitUtrBtn.disabled = true;
+      submitUtrBtn.textContent = "Submitting...";
       try {
-        const res = await fetch("/api/h2h/confirm", {
+        const res = await fetch(`/api/orders/${encodeURIComponent(currentOrderId)}/utr`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            order_id: currentOrderId,
-            utr: utrInput.value.trim(),
-          }),
+          body: JSON.stringify({ utr: utrInput.value.trim() }),
         });
-
         const json = await parseJsonSafe(res);
-        if (!res.ok || !json.data) {
-          throw new Error(json.message || "Failed to confirm payment");
-        }
-        renderOrder(json.data);
-        showInfo("Payment marked as PAID.");
-      } catch (err) {
-        showError(err.message);
-      } finally {
-        confirmPaidBtn.disabled = false;
-        confirmPaidBtn.textContent = "Confirm Payment (Mark PAID)";
-      }
+        if (!res.ok || json.ok === false) throw new Error(json.error || "Failed to submit UTR");
+        showInfo("UTR saved for reference. Final PAID confirmation still comes from UwinPay webhook/query.");
+      } catch (err) { showError(err.message); }
+      finally { submitUtrBtn.disabled = false; submitUtrBtn.textContent = "Submit UTR Reference"; }
     });
   </script>
 </body>
