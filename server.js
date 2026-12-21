@@ -260,6 +260,38 @@ function normalizeSlots(rawSlots) {
   });
 }
 
+function createDefaultProviders() {
+  return [
+    {
+      id: "PRV_UWINPAY",
+      name: "UwinPay Live",
+      type: "UWINPAY_RSA",
+      endpointUrl: UWINPAY_BASE_URL,
+      priority: 1,
+      enabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
+      autoRoute: true
+    }
+  ];
+}
+
+function createDefaultSettlementAccounts() {
+  return {
+    collectionBank: {
+      upiId: isPlaceholderVpa(DEFAULT_UPI_ID) ? "" : DEFAULT_UPI_ID,
+      holderName: MERCHANT_DISPLAY_NAME,
+      bankName: "",
+      accountNumber: "",
+      ifsc: ""
+    },
+    payoutBank: {
+      holderName: "",
+      bankName: "",
+      accountNumber: "",
+      ifsc: ""
+    }
+  };
+}
+
 const defaultMerchant = {
   merchant_id: (process.env.DEFAULT_MERCHANT_ID || "MERCH_DEFAULT").trim(),
   name: "Primary Merchant",
@@ -272,6 +304,8 @@ const defaultMerchant = {
   callback_url: (process.env.MERCHANT_CALLBACK_URL || "").trim(),
   payment_mode: "ROTATE_ALL",
   fee_percent: 0,
+  payout_fee_percent: 0,
+  payout_flat_fee: 0,
   balance: 0,
   active: true,
   created_at: new Date().toISOString()
@@ -292,6 +326,8 @@ const portalState = {
   paymentSlots: createDefaultSlots(),
   merchants: [defaultMerchant],
   withdrawals: [],
+  providers: createDefaultProviders(),
+  settlementAccounts: createDefaultSettlementAccounts(),
   webhookLogs: []
 };
 
@@ -307,18 +343,38 @@ function hydratePortalState(raw) {
   if (Array.isArray(raw.merchants) && raw.merchants.length > 0) {
     portalState.merchants = raw.merchants.map((m) => ({
       ...m,
-      login_id: String(m.login_id || m.email || m.merchant_id || "").toLowerCase(),
+      login_id: String(m.login_id || m.email || m.merchant_id || "").trim().toLowerCase(),
       password_hash: m.password_hash || hashPassword("Merchant@12345"),
       webhook_secret: "",
       previous_webhook_secret: "",
       webhook_secret_rotated_at: "",
       payment_mode: m.payment_mode || "ROTATE_ALL",
       fee_percent: Number(m.fee_percent || 0),
+      payout_fee_percent: Number(m.payout_fee_percent || 0),
+      payout_flat_fee: Number(m.payout_flat_fee || 0),
       balance: Number(m.balance || 0),
       active: m.active !== false
     }));
   }
   if (Array.isArray(raw.withdrawals)) portalState.withdrawals = raw.withdrawals;
+  if (Array.isArray(raw.providers) && raw.providers.length > 0) {
+    portalState.providers = raw.providers.map((p, idx) => ({
+      id: p.id || `PRV_${idx + 1}`,
+      name: String(p.name || "Provider").trim(),
+      type: String(p.type || "UWINPAY_RSA").trim(),
+      endpointUrl: String(p.endpointUrl || "").trim(),
+      priority: Number(p.priority || idx + 1),
+      enabled: Boolean(p.enabled),
+      autoRoute: p.autoRoute !== false
+    }));
+  }
+  if (raw.settlementAccounts && typeof raw.settlementAccounts === "object") {
+    const def = createDefaultSettlementAccounts();
+    portalState.settlementAccounts = {
+      collectionBank: { ...def.collectionBank, ...(raw.settlementAccounts.collectionBank || {}) },
+      payoutBank: { ...def.payoutBank, ...(raw.settlementAccounts.payoutBank || {}) }
+    };
+  }
   if (Array.isArray(raw.webhookLogs)) portalState.webhookLogs = raw.webhookLogs.slice(-300);
   if (Array.isArray(raw.creditedOrders)) {
     for (const id of raw.creditedOrders) creditedOrders.add(id);
@@ -457,6 +513,12 @@ function toSafeMerchant(merchant) {
   const { password_hash, webhook_secret, previous_webhook_secret, ...safe } = merchant;
   return {
     ...safe,
+    id: merchant.merchant_id,
+    email: merchant.login_id,
+    status: merchant.active === false ? "SUSPENDED" : "ACTIVE",
+    payinRatePct: Number(merchant.fee_percent || 0),
+    payoutRatePct: Number(merchant.payout_fee_percent || 0),
+    payoutFlatFee: Number(merchant.payout_flat_fee || 0),
     has_signing_key: Boolean(WEBHOOK_SIGNING_KEY),
     signing_key_masked: maskSecret(WEBHOOK_SIGNING_KEY),
     has_webhook_secret: Boolean(WEBHOOK_SIGNING_KEY),
@@ -1197,6 +1259,8 @@ app.get("/api/admin/overview", requireAdmin, (_req, res) => {
     ok: true,
     usdt_rate: portalState.usdtRate,
     payment_slots: portalState.paymentSlots,
+    providers: portalState.providers,
+    settlementAccounts: portalState.settlementAccounts,
     stats: {
       merchantCount: merchantsList.length,
       orderCount: ordersList.length,
@@ -1240,6 +1304,10 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
     .trim()
     .toLowerCase();
 
+  if (portalState.merchants.some((m) => String(m.login_id || "").toLowerCase() === loginId)) {
+    return res.status(409).json({ ok: false, error: "A merchant with this email/login already exists" });
+  }
+
   const merchant = {
     merchant_id: merchantId,
     name,
@@ -1252,6 +1320,8 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
     callback_url: String(req.body?.callback_url || "").trim(),
     payment_mode: String(req.body?.payment_mode || "ROTATE_ALL").trim(),
     fee_percent: Number(req.body?.fee_percent ?? req.body?.payinRatePct ?? 0),
+    payout_fee_percent: Number(req.body?.payout_fee_percent ?? req.body?.payoutRatePct ?? 0),
+    payout_flat_fee: Number(req.body?.payout_flat_fee ?? req.body?.payoutFlatFee ?? 0),
     balance: Number(req.body?.balance || 0),
     active: true,
     created_at: new Date().toISOString()
@@ -1259,12 +1329,101 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
   portalState.merchants.push(merchant);
   await persistPortalState();
 
+  const safe = toSafeMerchant(merchant);
   return res.json({
     ok: true,
-    merchant: toSafeMerchant(merchant),
+    data: { id: merchant.merchant_id, apiKey: merchant.api_key },
+    merchant: safe,
     signing_key_scope: "GLOBAL",
     generated_password: password
   });
+});
+
+app.patch("/api/admin/merchants/:id/rates", requireAdmin, async (req, res) => {
+  const id = String(req.params.id || "").trim();
+  const merchant = portalState.merchants.find((m) => m.merchant_id === id);
+  if (!merchant) return res.status(404).json({ ok: false, error: "Merchant not found" });
+
+  const body = req.body || {};
+  if (body.payinRatePct !== undefined) merchant.fee_percent = Number(body.payinRatePct || 0);
+  if (body.fee_percent !== undefined) merchant.fee_percent = Number(body.fee_percent || 0);
+  if (body.payoutRatePct !== undefined) merchant.payout_fee_percent = Number(body.payoutRatePct || 0);
+  if (body.payoutFlatFee !== undefined) merchant.payout_flat_fee = Number(body.payoutFlatFee || 0);
+  if (body.status !== undefined) merchant.active = String(body.status).toUpperCase() !== "SUSPENDED";
+  const adj = Number(body.creditBalance || 0);
+  if (Number.isFinite(adj) && adj !== 0) {
+    merchant.balance = Number((Number(merchant.balance || 0) + adj).toFixed(2));
+  }
+
+  await persistPortalState();
+  return res.json({ ok: true, merchant: toSafeMerchant(merchant) });
+});
+
+app.patch("/api/admin/withdrawals/:id", requireAdmin, async (req, res) => {
+  const id = String(req.params.id || "").trim();
+  const w = portalState.withdrawals.find((x) => x.id === id);
+  if (!w) return res.status(404).json({ ok: false, error: "Withdrawal not found" });
+
+  const nextStatus = String(req.body?.status || "").toUpperCase();
+  if (!["APPROVED", "REJECTED"].includes(nextStatus)) {
+    return res.status(400).json({ ok: false, error: "Status must be APPROVED or REJECTED" });
+  }
+
+  if (nextStatus === "REJECTED" && w.status !== "REJECTED") {
+    const m = portalState.merchants.find((x) => x.merchant_id === w.merchant_id);
+    if (m && Number(w.amount || 0) > 0) {
+      m.balance = Number((Number(m.balance || 0) + Number(w.amount)).toFixed(2));
+    }
+  }
+
+  w.status = nextStatus;
+  w.updated_at = new Date().toISOString();
+  await persistPortalState();
+  return res.json({ ok: true, withdrawal: w });
+});
+
+app.post("/api/admin/providers", requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  const name = String(body.name || "").trim();
+  if (!name) return res.status(400).json({ ok: false, error: "Provider name is required" });
+
+  const provider = {
+    id: `PRV_${Date.now().toString(36).toUpperCase()}`,
+    name,
+    type: String(body.type || "UWINPAY_RSA").trim(),
+    endpointUrl: String(body.endpointUrl || "").trim(),
+    priority: Number(body.priority || portalState.providers.length + 1),
+    enabled: body.enabled !== false,
+    autoRoute: body.autoRoute !== false
+  };
+  portalState.providers.push(provider);
+  await persistPortalState();
+  return res.json({ ok: true, provider });
+});
+
+app.patch("/api/admin/providers/:id", requireAdmin, async (req, res) => {
+  const id = String(req.params.id || "").trim();
+  const provider = portalState.providers.find((p) => p.id === id);
+  if (!provider) return res.status(404).json({ ok: false, error: "Provider not found" });
+
+  const body = req.body || {};
+  if (body.enabled !== undefined) provider.enabled = Boolean(body.enabled);
+  if (body.autoRoute !== undefined) provider.autoRoute = Boolean(body.autoRoute);
+  if (body.priority !== undefined) provider.priority = Number(body.priority || provider.priority);
+
+  await persistPortalState();
+  return res.json({ ok: true, provider });
+});
+
+app.put("/api/admin/settlement-accounts", requireAdmin, async (req, res) => {
+  const def = createDefaultSettlementAccounts();
+  const body = req.body || {};
+  portalState.settlementAccounts = {
+    collectionBank: { ...def.collectionBank, ...(body.collectionBank || {}) },
+    payoutBank: { ...def.payoutBank, ...(body.payoutBank || {}) }
+  };
+  await persistPortalState();
+  return res.json({ ok: true, settlementAccounts: portalState.settlementAccounts });
 });
 
 app.post("/api/admin/orders/:orderId/settle", requireAdmin, async (req, res) => {
