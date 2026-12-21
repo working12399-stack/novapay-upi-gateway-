@@ -307,7 +307,7 @@ function hydratePortalState(raw) {
   if (Array.isArray(raw.merchants) && raw.merchants.length > 0) {
     portalState.merchants = raw.merchants.map((m) => ({
       ...m,
-      login_id: String(m.login_id || m.merchant_id || "").toLowerCase(),
+      login_id: String(m.login_id || m.email || m.merchant_id || "").toLowerCase(),
       password_hash: m.password_hash || hashPassword("Merchant@12345"),
       webhook_secret: "",
       previous_webhook_secret: "",
@@ -1232,11 +1232,18 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
   if (!name) return res.status(400).json({ ok: false, error: "Merchant name is required" });
   const merchantId = `MERCH_${Date.now().toString(36).toUpperCase()}`;
   const password = String(req.body?.password || "").trim() || crypto.randomBytes(6).toString("hex");
+  const loginId = String(
+    req.body?.login_id ||
+      req.body?.email ||
+      `user_${merchantId.toLowerCase()}`
+  )
+    .trim()
+    .toLowerCase();
 
   const merchant = {
     merchant_id: merchantId,
     name,
-    login_id: String(req.body?.login_id || `user_${merchantId.toLowerCase()}`).trim().toLowerCase(),
+    login_id: loginId,
     password_hash: hashPassword(password),
     api_key: `np_live_${crypto.randomBytes(12).toString("hex")}`,
     webhook_secret: "",
@@ -1244,7 +1251,7 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
     webhook_secret_rotated_at: "",
     callback_url: String(req.body?.callback_url || "").trim(),
     payment_mode: String(req.body?.payment_mode || "ROTATE_ALL").trim(),
-    fee_percent: Number(req.body?.fee_percent || 0),
+    fee_percent: Number(req.body?.fee_percent ?? req.body?.payinRatePct ?? 0),
     balance: Number(req.body?.balance || 0),
     active: true,
     created_at: new Date().toISOString()
