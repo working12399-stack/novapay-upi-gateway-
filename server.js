@@ -62,7 +62,7 @@ const UWINPAY_PUBLIC_KEY_RAW = (process.env.UWINPAY_PUBLIC_KEY || "").trim();
 const MERCHANT_DISPLAY_NAME = (process.env.MERCHANT_NAME || "Payment").trim();
 const DEFAULT_UPI_ID = (process.env.DEFAULT_UPI_ID || "novopay@upi").trim();
 const DEFAULT_GATEWAY_URL = (
-  process.env.GATEWAY_URL || "https://novopay-upi-gateway.onrender.com"
+  process.env.GATEWAY_URL || "https://novapay-upi-gateway.onrender.com"
 )
   .trim()
   .replace(/\/+$/, "");
@@ -88,6 +88,15 @@ const EXTERNAL_REDIRECT_DIRECT =
     ? false
     : String(process.env.EXTERNAL_REDIRECT_DIRECT).trim().toLowerCase() === "true";
 
+const DIRECT_INTENT_REDIRECT =
+  process.env.DIRECT_INTENT_REDIRECT === undefined ||
+  String(process.env.DIRECT_INTENT_REDIRECT).trim() === ""
+    ? true
+    : String(process.env.DIRECT_INTENT_REDIRECT).trim().toLowerCase() === "true";
+
+const SHOW_PAY_PAGE =
+  String(process.env.SHOW_PAY_PAGE || "false").trim().toLowerCase() === "true";
+
 const ALLOW_UWINPAY_FALLBACK =
   process.env.ALLOW_UWINPAY_FALLBACK === undefined ||
   String(process.env.ALLOW_UWINPAY_FALLBACK).trim() === ""
@@ -96,6 +105,19 @@ const ALLOW_UWINPAY_FALLBACK =
 
 const ENFORCE_UWINPAY_CALLBACK_SIG =
   String(process.env.ENFORCE_UWINPAY_CALLBACK_SIG || "false").trim().toLowerCase() === "true";
+
+function extractIntentAmount(deeplink, fallbackAmount) {
+  const fallbackNum = Number(fallbackAmount);
+  const fallbackStr =
+    Number.isFinite(fallbackNum) && fallbackNum > 0 ? fallbackNum.toFixed(2) : "0.00";
+  try {
+    if (!deeplink) return fallbackStr;
+    const parsed = new URL(String(deeplink).trim());
+    const am = Number(parsed.searchParams.get("am"));
+    if (Number.isFinite(am) && am > 0) return am.toFixed(2);
+  } catch (_) {}
+  return fallbackStr;
+}
 
 function hashPassword(plain) {
   return crypto.createHash("sha256").update(String(plain)).digest("hex");
@@ -140,14 +162,22 @@ function normalizePem(keyStr, kind) {
   const candidates =
     kind === "private"
       ? [
-          ...(hasPkcs1Private ? [`-----BEGIN RSA PRIVATE KEY-----\n${wrapped}\n-----END RSA PRIVATE KEY-----`] : []),
-          ...(hasPkcs8Private ? [`-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----`] : []),
+          ...(hasPkcs1Private
+            ? [`-----BEGIN RSA PRIVATE KEY-----\n${wrapped}\n-----END RSA PRIVATE KEY-----`]
+            : []),
+          ...(hasPkcs8Private
+            ? [`-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----`]
+            : []),
           `-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----`,
           `-----BEGIN RSA PRIVATE KEY-----\n${wrapped}\n-----END RSA PRIVATE KEY-----`
         ]
       : [
-          ...(hasSpkiPublic ? [`-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`] : []),
-          ...(hasPkcs1Public ? [`-----BEGIN RSA PUBLIC KEY-----\n${wrapped}\n-----END RSA PUBLIC KEY-----`] : []),
+          ...(hasSpkiPublic
+            ? [`-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`]
+            : []),
+          ...(hasPkcs1Public
+            ? [`-----BEGIN RSA PUBLIC KEY-----\n${wrapped}\n-----END RSA PUBLIC KEY-----`]
+            : []),
           `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`
         ];
 
@@ -182,7 +212,9 @@ function resolveUwinpayEndpoint(pathOrUrl) {
 }
 
 function getRequestBaseUrl(req) {
-  const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+  const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https")
+    .split(",")[0]
+    .trim();
   const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").trim();
   return host ? `${proto}://${host}`.replace(/\/+$/, "") : DEFAULT_GATEWAY_URL;
 }
@@ -228,7 +260,14 @@ function parseUwinpayExtra(rawExtra) {
 
 function createDefaultSlots() {
   return [
-    { slot_id: "SLOT_1", label: "Option 1", type: "DYNAMIC_QR", upi_id: isPlaceholderVpa(DEFAULT_UPI_ID) ? "" : DEFAULT_UPI_ID, qr_url: "", active: !isPlaceholderVpa(DEFAULT_UPI_ID) },
+    {
+      slot_id: "SLOT_1",
+      label: "Option 1",
+      type: "DYNAMIC_QR",
+      upi_id: isPlaceholderVpa(DEFAULT_UPI_ID) ? "" : DEFAULT_UPI_ID,
+      qr_url: "",
+      active: !isPlaceholderVpa(DEFAULT_UPI_ID)
+    },
     { slot_id: "SLOT_2", label: "Option 2", type: "INTENT_QR", upi_id: "", qr_url: "", active: false },
     { slot_id: "SLOT_3", label: "Option 3", type: "DYNAMIC_QR", upi_id: "", qr_url: "", active: false },
     { slot_id: "SLOT_4", label: "Option 4", type: "STATIC_QR", upi_id: "", qr_url: "", active: false },
@@ -332,7 +371,9 @@ const portalState = {
 };
 
 function ensureParentDir(filePath) {
-  try { fs.mkdirSync(path.dirname(filePath), { recursive: true }); } catch (_) {}
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  } catch (_) {}
 }
 
 function hydratePortalState(raw) {
@@ -565,7 +606,10 @@ function buildBaseString(payload) {
       return true;
     })
     .sort()
-    .map((key) => `${key}=${typeof payload[key] === "object" ? JSON.stringify(payload[key]) : payload[key]}`)
+    .map(
+      (key) =>
+        `${key}=${typeof payload[key] === "object" ? JSON.stringify(payload[key]) : payload[key]}`
+    )
     .join("&");
 }
 
@@ -614,7 +658,9 @@ function mapUwinpayPayoutStatus(statusVal, isReverseVal = 0) {
   const stStr = String(statusVal || "").toUpperCase();
   if (Number(isReverseVal) === 1 || ["REVERSED", "REFUNDED"].includes(stStr)) return "REVERSED";
   if (stNum === 2 || ["SUCCESS", "SUCCEEDED", "PAID", "COMPLETED"].includes(stStr)) return "SUCCESS";
-  if ([3, 4, 5].includes(stNum) || ["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stStr)) return "FAILED";
+  if ([3, 4, 5].includes(stNum) || ["FAILED", "FAIL", "REJECTED", "CANCELLED"].includes(stStr)) {
+    return "FAILED";
+  }
   if (stNum === 1 || ["PROCESSING", "IN_PROCESS"].includes(stStr)) return "PROCESSING";
   return "PENDING";
 }
@@ -632,7 +678,12 @@ function validateBankPayoutInput({ account_number, account_code, amount }) {
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     return { ok: false, error: "Invalid amount" };
   }
-  return { ok: true, account_number: cleanAccount, account_code: cleanIfsc, amount: numericAmount.toFixed(2) };
+  return {
+    ok: true,
+    account_number: cleanAccount,
+    account_code: cleanIfsc,
+    amount: numericAmount.toFixed(2)
+  };
 }
 
 function creditOrderIfPaid(order, merchant) {
@@ -650,7 +701,11 @@ function creditOrderIfPaid(order, merchant) {
     return { newlyCredited: true, feeAmount, netCredit };
   }
   order.credited = creditedOrders.has(order.order_id);
-  return { newlyCredited: false, feeAmount: Number(order.fee_amount || 0), netCredit: Number(order.net_credited || 0) };
+  return {
+    newlyCredited: false,
+    feeAmount: Number(order.fee_amount || 0),
+    netCredit: Number(order.net_credited || 0)
+  };
 }
 
 async function recordWebhookLog(entry) {
@@ -703,11 +758,23 @@ async function deliverMerchantCallbackWithRetry(merchant, order, maxAttempts = 3
         8000
       );
       const text = await resp.text();
-      const item = { attempt, ok: resp.ok, status: resp.status, latency_ms: Date.now() - started, body: text.slice(0, 300) };
+      const item = {
+        attempt,
+        ok: resp.ok,
+        status: resp.status,
+        latency_ms: Date.now() - started,
+        body: text.slice(0, 300)
+      };
       attempts.push(item);
       if (resp.ok) return { forwarded: true, event_id: eventId, ...item, attempts };
     } catch (err) {
-      attempts.push({ attempt, ok: false, status: 0, latency_ms: Date.now() - started, error: err.message });
+      attempts.push({
+        attempt,
+        ok: false,
+        status: 0,
+        latency_ms: Date.now() - started,
+        error: err.message
+      });
     }
     if (attempt < maxAttempts) await new Promise((r) => setTimeout(r, attempt * 1500));
   }
@@ -767,7 +834,15 @@ function requireMerchant(req, res, next) {
   return res.status(401).json({ ok: false, error: "Merchant authorization required" });
 }
 
-async function createUwinpayOrder({ orderId, amountStr, note, notifyUrl, returnUrl, payer = {}, customerIp = "" }) {
+async function createUwinpayOrder({
+  orderId,
+  amountStr,
+  note,
+  notifyUrl,
+  returnUrl,
+  payer = {},
+  customerIp = ""
+}) {
   const requestUrl = resolveUwinpayEndpoint(UWINPAY_PAYIN_PATH);
   if (!UWINPAY_MERCHANT_CODE || !UWINPAY_PRIVATE_KEY) {
     throw new Error("Missing UWINPAY_MERCHANT_CODE or UWINPAY_PRIVATE_KEY");
@@ -790,7 +865,11 @@ async function createUwinpayOrder({ orderId, amountStr, note, notifyUrl, returnU
 
   const resp = await fetchWithTimeout(
     requestUrl,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
     12000
   );
   const data = await resp.json().catch(() => ({}));
@@ -799,7 +878,9 @@ async function createUwinpayOrder({ orderId, amountStr, note, notifyUrl, returnU
     throw new Error(data?.message || data?.msg || `UwinPay rejected request (${resp.status})`);
   }
   const d = data?.data || data || {};
-  const paymentUrl = String(d?.pay_link || d?.payUrl || d?.pay_url || d?.checkout_url || d?.url || "").trim();
+  const paymentUrl = String(
+    d?.pay_link || d?.payUrl || d?.pay_url || d?.checkout_url || d?.url || ""
+  ).trim();
   const reference = String(d?.reference || "").trim();
   const extraParsed = parseUwinpayExtra(d?.extra);
   const upiDeeplink = /^upi:\/\//i.test(reference) ? reference : extraParsed.upi;
@@ -831,12 +912,18 @@ async function queryUwinpayOrder(order) {
   reqPayload.sign = signUwinpayParams(reqPayload);
   const resp = await fetchWithTimeout(
     resolveUwinpayEndpoint(UWINPAY_QUERY_PATH),
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
     8000
   );
   const data = await resp.json().catch(() => ({}));
   const codeNum = data?.code !== undefined ? Number(data.code) : undefined;
-  if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !data?.data) return null;
+  if (!resp.ok || (codeNum !== undefined && codeNum !== 200 && codeNum !== 0) || !data?.data) {
+    return null;
+  }
   return data.data;
 }
 
@@ -862,7 +949,11 @@ async function initiateUwinpayPayout(payout, baseUrl) {
   reqPayload.sign = signUwinpayParams(reqPayload);
   const resp = await fetchWithTimeout(
     resolveUwinpayEndpoint(UWINPAY_PAYOUT_PATH),
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
     12000
   );
   const parsed = await resp.json().catch(() => ({}));
@@ -886,12 +977,16 @@ async function queryUwinpayBalance() {
   reqPayload.sign = signUwinpayParams(reqPayload);
   const resp = await fetchWithTimeout(
     resolveUwinpayEndpoint(UWINPAY_BALANCE_PATH),
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqPayload) },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reqPayload)
+    },
     8000
   );
   const json = await resp.json().catch(() => ({}));
   const codeNum = json?.code !== undefined ? Number(json.code) : undefined;
-  if (!resp.ok || (codeNum !== 200 && codeNum !== 0) || !json?.data) {
+  if (!resp.ok || (codeNum !== undefined && codeNum !== 200 && codeNum !== 0) || !json?.data) {
     throw new Error(json?.message || json?.msg || "Failed to fetch UwinPay balance");
   }
   return json.data;
@@ -912,6 +1007,8 @@ app.get("/health", (_req, res) => {
     uwinpayEnabled: Boolean(UWINPAY_MERCHANT_CODE && UWINPAY_PRIVATE_KEY),
     enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
+    directIntentRedirect: DIRECT_INTENT_REDIRECT,
+    showPayPage: SHOW_PAY_PAGE,
     ordersCount: orders.size,
     payoutsCount: payouts.size,
     merchantsCount: portalState.merchants.length
@@ -925,6 +1022,8 @@ app.get("/api/debug/uwinpay-config", (_req, res) => {
     uwinpayMerchantCode: UWINPAY_MERCHANT_CODE,
     enforceCallbackSig: ENFORCE_UWINPAY_CALLBACK_SIG,
     allowUwinpayFallback: ALLOW_UWINPAY_FALLBACK,
+    directIntentRedirect: DIRECT_INTENT_REDIRECT,
+    showPayPage: SHOW_PAY_PAGE,
     hasPrivateKey: Boolean(UWINPAY_PRIVATE_KEY),
     hasPublicKey: Boolean(UWINPAY_PUBLIC_KEY),
     hasGlobalSigningKey: Boolean(WEBHOOK_SIGNING_KEY),
@@ -949,14 +1048,20 @@ function handleAuthLogin(req, res, forcedRole = "") {
   }
 
   const m = portalState.merchants.find(
-    (x) => String(x.login_id || "").toLowerCase() === identifier && x.password_hash === hashPassword(password)
+    (x) =>
+      String(x.login_id || "").toLowerCase() === identifier &&
+      x.password_hash === hashPassword(password)
   );
   if (!m || m.active === false) {
     return res.status(401).json({ ok: false, error: "Invalid merchant credentials" });
   }
   return res.json({
     ok: true,
-    token: signSessionToken({ role: "merchant", merchantId: m.merchant_id, exp: Date.now() + 7 * 86400000 }),
+    token: signSessionToken({
+      role: "merchant",
+      merchantId: m.merchant_id,
+      exp: Date.now() + 7 * 86400000
+    }),
     merchant: toSafeMerchant(m),
     usdt_rate: portalState.usdtRate
   });
@@ -1006,7 +1111,11 @@ app.post("/api/h2h/create-order", async (req, res) => {
           notifyUrl: `${baseUrl}/api/external/payin-webhook`,
           returnUrl: defaultCheckoutUrl,
           payer: { name: body.name, mobile: body.mobile, email: body.email },
-          customerIp: body.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
+          customerIp:
+            body.customer_ip ||
+            req.headers["x-forwarded-for"] ||
+            req.socket?.remoteAddress ||
+            ""
         });
       } catch (err) {
         fallbackReason = err.message;
@@ -1020,13 +1129,28 @@ app.post("/api/h2h/create-order", async (req, res) => {
 
     const requestedVpa = String(body.upi_vpa || "").trim();
     const effectiveVpa = ext
-      ? (isPlaceholderVpa(requestedVpa) ? "" : requestedVpa)
-      : (isPlaceholderVpa(requestedVpa) ? slot.upi_id : requestedVpa);
+      ? isPlaceholderVpa(requestedVpa)
+        ? ""
+        : requestedVpa
+      : isPlaceholderVpa(requestedVpa)
+        ? slot.upi_id
+        : requestedVpa;
+
+    const rawDeeplink = ext?.upi_deeplink || ext?.reference || "";
+    const intentAmount = extractIntentAmount(
+      rawDeeplink,
+      ext?.external_amount || amountStr
+    );
+    const directTarget =
+      rawDeeplink ||
+      ext?.payment_url ||
+      (EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : "");
 
     const order = {
       order_id: orderId,
       external_order_no: ext?.external_order_no || "",
       external_amount: ext?.external_amount || "",
+      intent_amount: intentAmount,
       external_payment_url: ext?.payment_url || "",
       uwinpay_reference: ext?.reference || "",
       upi_deeplink: ext?.upi_deeplink || "",
@@ -1041,7 +1165,9 @@ app.post("/api/h2h/create-order", async (req, res) => {
       payment_type: slot.type || "DYNAMIC_QR",
       payment_slot: slot.slot_id,
       fallback_reason: fallbackReason,
-      checkout_url: EXTERNAL_REDIRECT_DIRECT && ext?.payment_url ? ext.payment_url : defaultCheckoutUrl,
+      checkout_url:
+        DIRECT_INTENT_REDIRECT && directTarget ? directTarget : defaultCheckoutUrl,
+      intent_url: directTarget || defaultCheckoutUrl,
       notify_url: String(body.notify_url || merchant.callback_url || "").trim(),
       status: "PENDING",
       utr: "",
@@ -1108,14 +1234,21 @@ app.post("/api/external/payin-webhook", async (req, res) => {
     const body = req.body || {};
     const sigCheck = verifyUwinpaySignature(body);
     if (ENFORCE_UWINPAY_CALLBACK_SIG && !sigCheck.skipped && !sigCheck.verified) {
-      await recordWebhookLog({ type: "inbound_payin_webhook", status: 401, ok: false, payload: body });
+      await recordWebhookLog({
+        type: "inbound_payin_webhook",
+        status: 401,
+        ok: false,
+        payload: body
+      });
       return res.status(401).send("invalid_sign");
     }
 
     const refId = String(body.merchant_order_no || body.order_id || "").trim();
     const order =
       orders.get(refId) ||
-      Array.from(orders.values()).find((o) => body.order_no && o.external_order_no === String(body.order_no));
+      Array.from(orders.values()).find(
+        (o) => body.order_no && o.external_order_no === String(body.order_no)
+      );
     if (!order) return res.status(404).send("order_not_found");
 
     const mappedStatus = mapUwinpayPayinStatus(body.status);
@@ -1188,7 +1321,9 @@ app.post("/api/payout/create", async (req, res) => {
       mobile: String(body.mobile || "9999999999").trim(),
       email: String(body.email || "payout@novopay.local").trim(),
       remarks: String(body.description || body.remarks || `Payout ${payoutId}`).slice(0, 80),
-      customer_ip: normalizeIpv4(body.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""),
+      customer_ip: normalizeIpv4(
+        body.customer_ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
+      ),
       status: "PENDING",
       is_reverse: 0,
       utr: "",
@@ -1217,7 +1352,9 @@ app.post("/api/payout/webhook", async (req, res) => {
     const refId = String(body.merchant_order_no || body.payout_id || "").trim();
     const payout =
       payouts.get(refId) ||
-      Array.from(payouts.values()).find((p) => body.order_no && p.external_order_no === String(body.order_no));
+      Array.from(payouts.values()).find(
+        (p) => body.order_no && p.external_order_no === String(body.order_no)
+      );
     if (!payout) return res.status(404).send("payout_not_found");
 
     const nextStatus = mapUwinpayPayoutStatus(body.status, body.is_reverse);
@@ -1230,7 +1367,11 @@ app.post("/api/payout/webhook", async (req, res) => {
     if (body.is_reverse !== undefined) payout.is_reverse = Number(body.is_reverse);
     if (utr) payout.utr = utr;
 
-    if (isFirstTime && ["FAILED", "REVERSED"].includes(nextStatus) && !["FAILED", "REVERSED"].includes(payout.status)) {
+    if (
+      isFirstTime &&
+      ["FAILED", "REVERSED"].includes(nextStatus) &&
+      !["FAILED", "REVERSED"].includes(payout.status)
+    ) {
       const m = getMerchantById(payout.merchant_id);
       const refund = Number(payout.amount || 0) + Number(payout.fee || 0);
       if (m && refund > 0) {
@@ -1242,7 +1383,13 @@ app.post("/api/payout/webhook", async (req, res) => {
     payout.status = nextStatus;
     payout.updated_at = new Date().toISOString();
     await persistPayout(payout);
-    await recordWebhookLog({ type: "inbound_payout_webhook", status: 200, ok: true, payout_id: payout.payout_id, payout_status: nextStatus });
+    await recordWebhookLog({
+      type: "inbound_payout_webhook",
+      status: 200,
+      ok: true,
+      payout_id: payout.payout_id,
+      payout_status: nextStatus
+    });
     return res.status(200).send("ok");
   } catch (err) {
     console.error("Payout webhook error:", err);
@@ -1253,8 +1400,12 @@ app.post("/api/payout/webhook", async (req, res) => {
 // Admin & Merchant routes
 app.get("/api/admin/overview", requireAdmin, (_req, res) => {
   const merchantsList = portalState.merchants.map(toSafeMerchant);
-  const ordersList = Array.from(orders.values()).sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
-  const bankPayoutsList = Array.from(payouts.values()).sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
+  const ordersList = Array.from(orders.values()).sort(
+    (a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at)
+  );
+  const bankPayoutsList = Array.from(payouts.values()).sort(
+    (a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at)
+  );
   return res.json({
     ok: true,
     usdt_rate: portalState.usdtRate,
@@ -1265,8 +1416,15 @@ app.get("/api/admin/overview", requireAdmin, (_req, res) => {
       merchantCount: merchantsList.length,
       orderCount: ordersList.length,
       creditedCount: creditedOrders.size,
-      totalMerchantBalance: Number(merchantsList.reduce((s, m) => s + Number(m.balance || 0), 0).toFixed(2)),
-      paidOrderVolume: Number(ordersList.filter((o) => o.status === "PAID").reduce((s, o) => s + Number(o.amount || 0), 0).toFixed(2)),
+      totalMerchantBalance: Number(
+        merchantsList.reduce((s, m) => s + Number(m.balance || 0), 0).toFixed(2)
+      ),
+      paidOrderVolume: Number(
+        ordersList
+          .filter((o) => o.status === "PAID")
+          .reduce((s, o) => s + Number(o.amount || 0), 0)
+          .toFixed(2)
+      ),
       bankPayoutCount: bankPayoutsList.length
     },
     merchants: merchantsList,
@@ -1285,7 +1443,9 @@ app.post("/api/admin/payment-slots", requireAdmin, async (req, res) => {
 
 app.post("/api/admin/settings/usdt-rate", requireAdmin, async (req, res) => {
   const rate = Number(req.body?.usdt_rate);
-  if (!Number.isFinite(rate) || rate <= 0) return res.status(400).json({ ok: false, error: "Invalid rate" });
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return res.status(400).json({ ok: false, error: "Invalid rate" });
+  }
   portalState.usdtRate = Number(rate.toFixed(2));
   await persistPortalState();
   return res.json({ ok: true, usdt_rate: portalState.usdtRate });
@@ -1295,17 +1455,20 @@ app.post("/api/admin/merchants", requireAdmin, async (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) return res.status(400).json({ ok: false, error: "Merchant name is required" });
   const merchantId = `MERCH_${Date.now().toString(36).toUpperCase()}`;
-  const password = String(req.body?.password || "").trim() || crypto.randomBytes(6).toString("hex");
+  const password =
+    String(req.body?.password || "").trim() || crypto.randomBytes(6).toString("hex");
   const loginId = String(
-    req.body?.login_id ||
-      req.body?.email ||
-      `user_${merchantId.toLowerCase()}`
+    req.body?.login_id || req.body?.email || `user_${merchantId.toLowerCase()}`
   )
     .trim()
     .toLowerCase();
 
-  if (portalState.merchants.some((m) => String(m.login_id || "").toLowerCase() === loginId)) {
-    return res.status(409).json({ ok: false, error: "A merchant with this email/login already exists" });
+  if (
+    portalState.merchants.some((m) => String(m.login_id || "").toLowerCase() === loginId)
+  ) {
+    return res
+      .status(409)
+      .json({ ok: false, error: "A merchant with this email/login already exists" });
   }
 
   const merchant = {
@@ -1349,7 +1512,9 @@ app.patch("/api/admin/merchants/:id/rates", requireAdmin, async (req, res) => {
   if (body.fee_percent !== undefined) merchant.fee_percent = Number(body.fee_percent || 0);
   if (body.payoutRatePct !== undefined) merchant.payout_fee_percent = Number(body.payoutRatePct || 0);
   if (body.payoutFlatFee !== undefined) merchant.payout_flat_fee = Number(body.payoutFlatFee || 0);
-  if (body.status !== undefined) merchant.active = String(body.status).toUpperCase() !== "SUSPENDED";
+  if (body.status !== undefined) {
+    merchant.active = String(body.status).toUpperCase() !== "SUSPENDED";
+  }
   const adj = Number(body.creditBalance || 0);
   if (Number.isFinite(adj) && adj !== 0) {
     merchant.balance = Number((Number(merchant.balance || 0) + adj).toFixed(2));
@@ -1456,7 +1621,9 @@ app.post("/api/admin/reconcile-statement", requireAdmin, async (req, res) => {
     const entryUtr = String(rawEntry?.utr || "").trim();
     if (!Number.isFinite(entryAmt) || entryAmt <= 0) continue;
     const candidate = Array.from(orders.values()).find(
-      (o) => String(o.status || "").toUpperCase() !== "PAID" && Math.abs(Number(o.amount || 0) - entryAmt) < 0.01
+      (o) =>
+        String(o.status || "").toUpperCase() !== "PAID" &&
+        Math.abs(Number(o.amount || 0) - entryAmt) < 0.01
     );
     if (!candidate) continue;
     candidate.status = "PAID";
@@ -1488,7 +1655,9 @@ app.get("/api/merchant/dashboard", requireMerchant, (req, res) => {
 app.post("/api/merchant/webhook-secret/reveal", requireMerchant, (req, res) => {
   const password = String(req.body?.password || "");
   if (!password) {
-    return res.status(400).json({ ok: false, error: "Password is required to reveal webhook signing key." });
+    return res
+      .status(400)
+      .json({ ok: false, error: "Password is required to reveal webhook signing key." });
   }
   const merchant = portalState.merchants.find((m) => m.merchant_id === req.merchant.merchant_id);
   if (!merchant || merchant.active === false) {
@@ -1498,7 +1667,9 @@ app.post("/api/merchant/webhook-secret/reveal", requireMerchant, (req, res) => {
     return res.status(401).json({ ok: false, error: "Invalid credentials." });
   }
   if (!WEBHOOK_SIGNING_KEY) {
-    return res.status(404).json({ ok: false, error: "Global webhook signing key is not configured." });
+    return res
+      .status(404)
+      .json({ ok: false, error: "Global webhook signing key is not configured." });
   }
   const masked = maskSecret(WEBHOOK_SIGNING_KEY);
   return res.json({
@@ -1525,13 +1696,19 @@ app.get("/api/merchant/webhooks", requireMerchant, (req, res) => {
   return res.json({ ok: true, logs });
 });
 
-// Hosted Checkout Page
+// Direct Intent Redirect / Fallback Checkout Page
 app.get("/pay", (req, res) => {
   const orderId = String(req.query.order_id || "").trim();
   const order = orderId ? orders.get(orderId) : null;
   if (!order) {
     return res.status(404).type("html").send("<h2>Order Not Found</h2>");
   }
+
+  const rawDeeplink = order.upi_deeplink || order.uwinpay_reference || "";
+  const intentAmount = extractIntentAmount(
+    rawDeeplink,
+    order.intent_amount || order.external_amount || order.amount
+  );
   const amountStr = Number(order.amount || 0).toFixed(2);
   const vpa = !isPlaceholderVpa(order.upi_vpa) ? order.upi_vpa : "";
   const upiQuery = vpa
@@ -1540,7 +1717,7 @@ app.get("/pay", (req, res) => {
         pn: MERCHANT_DISPLAY_NAME,
         tr: order.order_id,
         tn: `Order ${order.order_id}`,
-        am: order.external_amount || amountStr,
+        am: intentAmount,
         cu: "INR"
       }).toString()
     : "";
@@ -1549,9 +1726,14 @@ app.get("/pay", (req, res) => {
     paytm: order.app_deeplinks?.paytm || (upiQuery ? `paytmmp://pay?${upiQuery}` : ""),
     phonepe: order.app_deeplinks?.phonepe || (upiQuery ? `phonepe://pay?${upiQuery}` : ""),
     gpay: order.app_deeplinks?.gpay || (upiQuery ? `tez://upi/pay?${upiQuery}` : ""),
-    other: order.upi_deeplink || (upiQuery ? `upi://pay?${upiQuery}` : ""),
+    other: rawDeeplink || (upiQuery ? `upi://pay?${upiQuery}` : ""),
     hosted: order.external_payment_url || ""
   };
+
+  const directTarget = links.other || links.hosted;
+  if (DIRECT_INTENT_REDIRECT && !SHOW_PAY_PAGE && directTarget) {
+    return res.redirect(302, directTarget);
+  }
 
   return res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
@@ -1574,18 +1756,19 @@ app.get("/pay", (req, res) => {
   <div class="topbar">Payment</div>
   <div class="wrap">
     <div class="card">
-      <div>Amount Payable</div>
-      <div class="amount">₹ ${escapeHtmlAttr(amountStr)}</div>
+      <div>Intent Amount</div>
+      <div class="amount">₹ ${escapeHtmlAttr(intentAmount)}</div>
+      <div style="font-size:12px;color:#6b7280;margin-top:4px;">Order Amount: ₹ ${escapeHtmlAttr(amountStr)}</div>
       <div style="font-size:13px;color:#6b7280;margin-top:6px;">Order ID: ${escapeHtmlAttr(order.order_id)}</div>
     </div>
     <div class="card" id="payBox">
       <div>Choose a payment method to pay</div>
       <div class="grid">
-        ${links.hosted ? `<button class="btn btn-primary" onclick="openHosted()">Open UwinPay Checkout</button>` : ""}
+        ${links.hosted ? `<button class="btn btn-primary" onclick="openHosted()">Continue to Checkout</button>` : ""}
         ${links.paytm ? `<button class="btn" onclick="openLink('paytm')">Paytm</button>` : ""}
         ${links.phonepe ? `<button class="btn" onclick="openLink('phonepe')">PhonePe</button>` : ""}
         ${links.gpay ? `<button class="btn" onclick="openLink('gpay')">G Pay</button>` : ""}
-        ${links.other ? `<button class="btn" onclick="openLink('other')">Any UPI</button>` : ""}
+        ${links.other ? `<button class="btn" onclick="openLink('other')">Any UPI (₹ ${escapeHtmlAttr(intentAmount)})</button>` : ""}
       </div>
       <div id="pollNote" style="margin-top:12px;font-size:12px;color:#6b7280;">
         ${!links.other && !links.hosted ? "No active UPI deeplink or checkout URL returned for this order." : "Waiting for payment confirmation..."}
@@ -1602,10 +1785,18 @@ app.get("/pay", (req, res) => {
       const target = links[app] || links.other || links.hosted;
       if (!target) return;
       window.location.href = target;
+      if (target.startsWith("upi://")) {
+        const query = target.slice("upi://".length);
+        setTimeout(() => {
+          if (document.visibilityState === "visible") {
+            window.location.href = "intent://" + query + "#Intent;scheme=upi;end";
+          }
+        }, 1200);
+      }
       if (links.hosted && target !== links.hosted) {
         setTimeout(() => {
           if (document.visibilityState === "visible") window.location.href = links.hosted;
-        }, 1800);
+        }, 2400);
       }
     }
     const timer = setInterval(async () => {
