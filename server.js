@@ -1713,29 +1713,29 @@ app.get("/pay", (req, res) => {
   );
   const amountStr = Number(order.amount || 0).toFixed(2);
   const vpa = !isPlaceholderVpa(order.upi_vpa) ? order.upi_vpa : "";
-  const upiQuery = vpa
-    ? new URLSearchParams({
-        pa: vpa,
-        pn: MERCHANT_DISPLAY_NAME,
-        tr: order.order_id,
-        tn: `Order ${order.order_id}`,
-        am: intentAmount,
-        cu: "INR"
-      }).toString()
-    : "";
+  const upiQuery = new URLSearchParams({
+    ...(vpa ? { pa: vpa } : {}),
+    pn: MERCHANT_DISPLAY_NAME,
+    tr: order.order_id,
+    tn: `Order ${order.order_id}`,
+    am: intentAmount,
+    cu: "INR"
+  }).toString();
 
   const links = {
-    paytm: order.app_deeplinks?.paytm || (upiQuery ? `paytmmp://pay?${upiQuery}` : ""),
-    phonepe: order.app_deeplinks?.phonepe || (upiQuery ? `phonepe://pay?${upiQuery}` : ""),
-    gpay: order.app_deeplinks?.gpay || (upiQuery ? `tez://upi/pay?${upiQuery}` : ""),
-    other: rawDeeplink || (upiQuery ? `upi://pay?${upiQuery}` : ""),
+    paytm: order.app_deeplinks?.paytm || (vpa ? `paytmmp://pay?${upiQuery}` : rawDeeplink),
+    phonepe: order.app_deeplinks?.phonepe || (vpa ? `phonepe://pay?${upiQuery}` : rawDeeplink),
+    upi: rawDeeplink || (vpa ? `upi://pay?${upiQuery}` : ""),
+    other: rawDeeplink || order.external_payment_url || (vpa ? `upi://pay?${upiQuery}` : ""),
     hosted: order.external_payment_url || ""
   };
 
-  const directTarget = links.other || links.hosted;
+  const directTarget = links.upi || links.hosted;
   if (DIRECT_INTENT_REDIRECT && !SHOW_PAY_PAGE && directTarget) {
     return res.redirect(302, directTarget);
   }
+
+  const supportEmail = escapeHtmlAttr(process.env.SUPPORT_EMAIL || "support@novopay.local");
 
   return res.type("html").send(`<!DOCTYPE html>
 <html lang="en">
@@ -1744,47 +1744,64 @@ app.get("/pay", (req, res) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Payment</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #f2f4f8; color: #1f2937; margin: 0; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #eef2f9; color: #1f2937; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
     .topbar { background: #4a73f3; color: #fff; text-align: center; padding: 16px; font-size: 20px; font-weight: 600; }
-    .wrap { max-width: 440px; margin: 16px auto; padding: 0 14px; display: flex; flex-direction: column; gap: 14px; }
-    .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
-    .amount { font-size: 30px; font-weight: 700; color: #2b67c4; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-    .btn { padding: 14px; border-radius: 12px; border: 1px solid #e5e7eb; background: #fff; font-weight: 600; cursor: pointer; }
-    .btn-primary { grid-column: 1 / -1; background: #4a73f3; color: #fff; border-color: #4a73f3; }
+    .hero { background: #4a73f3; padding: 0 16px 28px; border-bottom-left-radius: 28px; border-bottom-right-radius: 28px; }
+    .amount-card { max-width: 440px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 18px 20px; box-shadow: 0 8px 24px rgba(30, 58, 138, 0.14); }
+    .amount-label { font-size: 14px; color: #4b5563; font-weight: 500; }
+    .amount-val { font-size: 32px; font-weight: 800; color: #2563eb; margin-top: 4px; }
+    .meta { font-size: 12px; color: #6b7280; margin-top: 6px; line-height: 1.45; }
+    .wrap { width: 100%; max-width: 440px; margin: -12px auto 0; padding: 0 14px 24px; flex: 1; }
+    .panel { background: #fff; border-radius: 16px; padding: 20px 16px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06); }
+    .section-title { font-size: 14px; color: #4b5563; margin-bottom: 14px; font-weight: 500; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .tile { display: flex; align-items: center; justify-content: space-between; padding: 14px; border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: transform .08s ease, border-color .15s ease; }
+    .tile:active { transform: scale(0.98); }
+    .tile-paytm { color: #002970; }
+    .tile-phonepe { color: #5f259f; }
+    .tile-upi { color: #111827; }
+    .tile-other { color: #1f2937; grid-column: 1 / -1; justify-content: center; gap: 8px; background: #f8fafc; }
+    .chev { color: #9ca3af; font-weight: 600; }
+    .rules { margin-top: 22px; padding: 14px; border-top: 2px dashed #f87171; border-bottom: 2px dashed #60a5fa; color: #db2777; font-size: 13px; line-height: 1.6; }
+    .status { margin-top: 14px; font-size: 12px; color: #6b7280; text-align: center; }
+    .footer { text-align: center; padding: 16px; font-size: 12px; color: #6b7280; }
   </style>
 </head>
 <body>
   <div class="topbar">Payment</div>
-  <div class="wrap">
-    <div class="card">
-      <div>Intent Amount</div>
-      <div class="amount">₹ ${escapeHtmlAttr(intentAmount)}</div>
-      <div style="font-size:12px;color:#6b7280;margin-top:4px;">Order Amount: ₹ ${escapeHtmlAttr(amountStr)}</div>
-      <div style="font-size:13px;color:#6b7280;margin-top:6px;">Order ID: ${escapeHtmlAttr(order.order_id)}</div>
-    </div>
-    <div class="card" id="payBox">
-      <div>Choose a payment method to pay</div>
-      <div class="grid">
-        ${links.hosted ? `<button class="btn btn-primary" onclick="openHosted()">Continue to Checkout</button>` : ""}
-        ${links.paytm ? `<button class="btn" onclick="openLink('paytm')">Paytm</button>` : ""}
-        ${links.phonepe ? `<button class="btn" onclick="openLink('phonepe')">PhonePe</button>` : ""}
-        ${links.gpay ? `<button class="btn" onclick="openLink('gpay')">G Pay</button>` : ""}
-        ${links.other ? `<button class="btn" onclick="openLink('other')">Any UPI (₹ ${escapeHtmlAttr(intentAmount)})</button>` : ""}
-      </div>
-      <div id="pollNote" style="margin-top:12px;font-size:12px;color:#6b7280;">
-        ${!links.other && !links.hosted ? "No active UPI deeplink or checkout URL returned for this order." : "Waiting for payment confirmation..."}
+  <div class="hero">
+    <div class="amount-card">
+      <div class="amount-label">Intent Amount Payable</div>
+      <div class="amount-val">₹ ${escapeHtmlAttr(intentAmount)}</div>
+      <div class="meta">
+        Order Amount: ₹ ${escapeHtmlAttr(amountStr)}<br/>
+        Order ID: ${escapeHtmlAttr(order.order_id)}
       </div>
     </div>
   </div>
+  <div class="wrap">
+    <div class="panel" id="payBox">
+      <div class="section-title">Choose a payment method to pay</div>
+      <div class="grid">
+        <button class="tile tile-paytm" onclick="openLink('paytm')"><span>Paytm</span><span class="chev">&gt;</span></button>
+        <button class="tile tile-phonepe" onclick="openLink('phonepe')"><span>PhonePe</span><span class="chev">&gt;</span></button>
+        <button class="tile tile-upi" onclick="openLink('upi')"><span>UPI (₹${escapeHtmlAttr(intentAmount)})</span><span class="chev">&gt;</span></button>
+        <button class="tile tile-other" onclick="openLink('other')"><span>Other UPI / App</span><span class="chev">&gt;</span></button>
+      </div>
+      <div class="rules">
+        1. Please make sure you have installed the app<br/>
+        2. Don't pay for the same link repeatedly
+      </div>
+      <div class="status" id="pollNote">Waiting for payment confirmation...</div>
+    </div>
+  </div>
+  <div class="footer">7x24 help: ${supportEmail}</div>
   <script>
     const orderId = ${JSON.stringify(order.order_id)};
     const links = ${JSON.stringify(links)};
-    function openHosted() {
-      if (links.hosted) window.location.href = links.hosted;
-    }
     function openLink(app) {
-      const target = links[app] || links.other || links.hosted;
+      const target = links[app] || links.upi || links.hosted;
       if (!target) return;
       window.location.href = target;
       if (target.startsWith("upi://")) {
@@ -1798,7 +1815,7 @@ app.get("/pay", (req, res) => {
       if (links.hosted && target !== links.hosted) {
         setTimeout(() => {
           if (document.visibilityState === "visible") window.location.href = links.hosted;
-        }, 2400);
+        }, 2600);
       }
     }
     const timer = setInterval(async () => {
@@ -1808,7 +1825,7 @@ app.get("/pay", (req, res) => {
         const st = String(d?.data?.status || "").toUpperCase();
         if (st === "PAID" || st === "SUCCESS") {
           clearInterval(timer);
-          document.getElementById("payBox").innerHTML = "<h3 style='color:#059669;'>Payment Confirmed</h3><p>UTR: " + (d.data.utr || "-") + "</p>";
+          document.getElementById("payBox").innerHTML = "<h3 style='color:#059669;margin:0 0 8px;'>Payment Confirmed</h3><p style='margin:0;'>UTR: " + (d.data.utr || "-") + "</p>";
         }
       } catch (_) {}
     }, 3000);
