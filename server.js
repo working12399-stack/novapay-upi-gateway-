@@ -1706,31 +1706,45 @@ app.get("/pay", (req, res) => {
     return res.status(404).type("html").send("<h2>Order Not Found</h2>");
   }
 
-  const rawDeeplink = order.upi_deeplink || order.uwinpay_reference || "";
+  const rawDeeplink = String(order.upi_deeplink || order.uwinpay_reference || "").trim();
   const intentAmount = extractIntentAmount(
     rawDeeplink,
     order.intent_amount || order.external_amount || order.amount
   );
   const amountStr = Number(order.amount || 0).toFixed(2);
-  const vpa = !isPlaceholderVpa(order.upi_vpa) ? order.upi_vpa : "";
-  const upiQuery = new URLSearchParams({
-    ...(vpa ? { pa: vpa } : {}),
-    pn: MERCHANT_DISPLAY_NAME,
-    tr: order.order_id,
-    tn: `Order ${order.order_id}`,
-    am: intentAmount,
-    cu: "INR"
-  }).toString();
+  const vpa = !isPlaceholderVpa(order.upi_vpa) ? String(order.upi_vpa).trim() : "";
+
+  const fallbackUpi = vpa
+    ? `upi://pay?${new URLSearchParams({
+        pa: vpa,
+        pn: MERCHANT_DISPLAY_NAME,
+        tr: order.order_id,
+        tn: `Order ${order.order_id}`,
+        am: intentAmount,
+        cu: "INR"
+      }).toString()}`
+    : "";
+
+  const baseUpi = rawDeeplink.startsWith("upi://") ? rawDeeplink : fallbackUpi;
+
+  function toAndroidIntent(upiUri, pkg) {
+    if (!upiUri || !upiUri.startsWith("upi://")) return "";
+    const query = upiUri.slice("upi://".length);
+    return `intent://${query}#Intent;scheme=upi;package=${pkg};end`;
+  }
 
   const links = {
-    paytm: order.app_deeplinks?.paytm || (vpa ? `paytmmp://pay?${upiQuery}` : rawDeeplink),
-    phonepe: order.app_deeplinks?.phonepe || (vpa ? `phonepe://pay?${upiQuery}` : rawDeeplink),
-    upi: rawDeeplink || (vpa ? `upi://pay?${upiQuery}` : ""),
-    other: rawDeeplink || order.external_payment_url || (vpa ? `upi://pay?${upiQuery}` : ""),
+    paytm: order.app_deeplinks?.paytm || baseUpi,
+    paytmIntent: toAndroidIntent(baseUpi, "net.one97.paytm"),
+    phonepe: order.app_deeplinks?.phonepe || baseUpi,
+    phonepeIntent: toAndroidIntent(baseUpi, "com.phonepe.app"),
+    gpay: order.app_deeplinks?.gpay || baseUpi,
+    gpayIntent: toAndroidIntent(baseUpi, "com.google.android.apps.nbu.paisa.user"),
+    other: baseUpi || order.external_payment_url || "",
     hosted: order.external_payment_url || ""
   };
 
-  const directTarget = links.upi || links.hosted;
+  const directTarget = links.other || links.hosted;
   if (DIRECT_INTENT_REDIRECT && !SHOW_PAY_PAGE && directTarget) {
     return res.redirect(302, directTarget);
   }
@@ -1756,12 +1770,14 @@ app.get("/pay", (req, res) => {
     .panel { background: #fff; border-radius: 16px; padding: 20px 16px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06); }
     .section-title { font-size: 14px; color: #4b5563; margin-bottom: 14px; font-weight: 500; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .tile { display: flex; align-items: center; justify-content: space-between; padding: 14px; border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: transform .08s ease, border-color .15s ease; }
+    .tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 12px; border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; transition: transform .08s ease; }
     .tile:active { transform: scale(0.98); }
-    .tile-paytm { color: #002970; }
-    .tile-phonepe { color: #5f259f; }
-    .tile-upi { color: #111827; }
-    .tile-other { color: #1f2937; grid-column: 1 / -1; justify-content: center; gap: 8px; background: #f8fafc; }
+    .tile-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .logo { width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; font-weight: 800; color: #fff; }
+    .logo-paytm { background: #002970; }
+    .logo-phonepe { background: #5f259f; }
+    .logo-upi { background: #0f766e; }
+    .tile-other { color: #1f2937; grid-column: 1 / -1; justify-content: space-between; background: #f8fafc; }
     .chev { color: #9ca3af; font-weight: 600; }
     .rules { margin-top: 22px; padding: 14px; border-top: 2px dashed #f87171; border-bottom: 2px dashed #60a5fa; color: #db2777; font-size: 13px; line-height: 1.6; }
     .status { margin-top: 14px; font-size: 12px; color: #6b7280; text-align: center; }
@@ -1784,10 +1800,31 @@ app.get("/pay", (req, res) => {
     <div class="panel" id="payBox">
       <div class="section-title">Choose a payment method to pay</div>
       <div class="grid">
-        <button class="tile tile-paytm" onclick="openLink('paytm')"><span>Paytm</span><span class="chev">&gt;</span></button>
-        <button class="tile tile-phonepe" onclick="openLink('phonepe')"><span>PhonePe</span><span class="chev">&gt;</span></button>
-        <button class="tile tile-upi" onclick="openLink('upi')"><span>UPI (₹${escapeHtmlAttr(intentAmount)})</span><span class="chev">&gt;</span></button>
-        <button class="tile tile-other" onclick="openLink('other')"><span>Other UPI / App</span><span class="chev">&gt;</span></button>
+        <button class="tile" onclick="openLink('paytm')">
+          <span class="tile-left"><span class="logo logo-paytm">P</span><span>Paytm</span></span>
+          <span class="chev">&gt;</span>
+        </button>
+        <button class="tile" onclick="openLink('phonepe')">
+          <span class="tile-left"><span class="logo logo-phonepe">Pe</span><span>PhonePe</span></span>
+          <span class="chev">&gt;</span>
+        </button>
+        <button class="tile" onclick="openLink('gpay')">
+          <span class="tile-left">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+              <rect width="24" height="24" rx="6" fill="#fff" stroke="#e5e7eb"/>
+              <path fill="#4285F4" d="M19.2 12.2c0-.5 0-.9-.1-1.3H12v2.5h4.1c-.2 1-.7 1.8-1.6 2.3v1.9h2.6c1.5-1.4 2.1-3.4 2.1-5.4z"/>
+              <path fill="#34A853" d="M12 20c2.1 0 3.9-.7 5.2-1.9l-2.6-1.9c-.7.5-1.6.8-2.6.8-2 0-3.7-1.3-4.3-3.1H5v2c1.3 2.6 4 4.1 7 4.1z"/>
+              <path fill="#FBBC05" d="M7.7 13.9c-.2-.5-.3-1.2-.3-1.9s.1-1.4.3-1.9v-2H5A8 8 0 0 0 5 15.9l2.7-2z"/>
+              <path fill="#EA4335" d="M12 7c1.1 0 2.2.4 3 1.2l2.2-2.2C15.9 4.7 14.1 4 12 4 9 4 6.3 5.5 5 8.1l2.7 2C8.3 8.3 10 7 12 7z"/>
+            </svg>
+            <span>GPay</span>
+          </span>
+          <span class="chev">&gt;</span>
+        </button>
+        <button class="tile tile-other" onclick="openLink('other')">
+          <span class="tile-left"><span class="logo logo-upi">UPI</span><span>Other UPI / App</span></span>
+          <span class="chev">&gt;</span>
+        </button>
       </div>
       <div class="rules">
         1. Please make sure you have installed the app<br/>
@@ -1800,22 +1837,37 @@ app.get("/pay", (req, res) => {
   <script>
     const orderId = ${JSON.stringify(order.order_id)};
     const links = ${JSON.stringify(links)};
+    function setStatus(msg) {
+      const el = document.getElementById("pollNote");
+      if (el) el.textContent = msg;
+    }
     function openLink(app) {
-      const target = links[app] || links.upi || links.hosted;
-      if (!target) return;
-      window.location.href = target;
-      if (target.startsWith("upi://")) {
-        const query = target.slice("upi://".length);
+      const isAndroid = /Android/i.test(navigator.userAgent || "");
+      const intentUri = links[app + "Intent"] || "";
+      const directUri = links[app] || links.other || "";
+
+      if (app === "other" && !directUri && links.hosted) {
+        window.location.href = links.hosted;
+        return;
+      }
+      if (!directUri && !intentUri) {
+        setStatus("No UPI intent URI available for this order.");
+        return;
+      }
+
+      if (isAndroid && intentUri) {
+        window.location.href = intentUri;
+        return;
+      }
+
+      window.location.href = directUri;
+      if (directUri.startsWith("upi://")) {
+        const query = directUri.slice("upi://".length);
         setTimeout(() => {
           if (document.visibilityState === "visible") {
             window.location.href = "intent://" + query + "#Intent;scheme=upi;end";
           }
-        }, 1200);
-      }
-      if (links.hosted && target !== links.hosted) {
-        setTimeout(() => {
-          if (document.visibilityState === "visible") window.location.href = links.hosted;
-        }, 2600);
+        }, 1000);
       }
     }
     const timer = setInterval(async () => {
