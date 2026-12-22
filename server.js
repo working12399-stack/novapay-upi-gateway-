@@ -89,13 +89,13 @@ const EXTERNAL_REDIRECT_DIRECT =
     : String(process.env.EXTERNAL_REDIRECT_DIRECT).trim().toLowerCase() === "true";
 
 const DIRECT_INTENT_REDIRECT =
-  process.env.DIRECT_INTENT_REDIRECT === undefined ||
-  String(process.env.DIRECT_INTENT_REDIRECT).trim() === ""
-    ? true
-    : String(process.env.DIRECT_INTENT_REDIRECT).trim().toLowerCase() === "true";
+  String(process.env.DIRECT_INTENT_REDIRECT || "false").trim().toLowerCase() === "true";
 
 const SHOW_PAY_PAGE =
-  String(process.env.SHOW_PAY_PAGE || "false").trim().toLowerCase() === "true";
+  process.env.SHOW_PAY_PAGE === undefined ||
+  String(process.env.SHOW_PAY_PAGE).trim() === ""
+    ? true
+    : String(process.env.SHOW_PAY_PAGE).trim().toLowerCase() === "true";
 
 const ALLOW_UWINPAY_FALLBACK =
   process.env.ALLOW_UWINPAY_FALLBACK === undefined ||
@@ -1166,7 +1166,9 @@ app.post("/api/h2h/create-order", async (req, res) => {
       payment_slot: slot.slot_id,
       fallback_reason: fallbackReason,
       checkout_url:
-        DIRECT_INTENT_REDIRECT && directTarget ? directTarget : defaultCheckoutUrl,
+        DIRECT_INTENT_REDIRECT && !SHOW_PAY_PAGE && directTarget
+          ? directTarget
+          : defaultCheckoutUrl,
       intent_url: directTarget || defaultCheckoutUrl,
       notify_url: String(body.notify_url || merchant.callback_url || "").trim(),
       status: "PENDING",
