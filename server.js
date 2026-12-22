@@ -1749,6 +1749,13 @@ app.get("/pay", (req, res) => {
     return res.redirect(302, directTarget);
   }
 
+  const ttlSeconds = 600; // 10 minutes
+  const createdMs = Date.parse(order.created_at || "") || Date.now();
+  const remainingSeconds = Math.max(
+    0,
+    Math.floor((createdMs + ttlSeconds * 1000 - Date.now()) / 1000)
+  );
+
   const supportEmail = escapeHtmlAttr(process.env.SUPPORT_EMAIL || "support@novopay.local");
 
   return res.type("html").send(`<!DOCTYPE html>
@@ -1760,7 +1767,8 @@ app.get("/pay", (req, res) => {
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #eef2f9; color: #1f2937; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
-    .topbar { background: #4a73f3; color: #fff; text-align: center; padding: 16px; font-size: 20px; font-weight: 600; }
+    .topbar { background: #4a73f3; color: #fff; padding: 16px 20px; font-size: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .timer-pill { background: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .hero { background: #4a73f3; padding: 0 16px 28px; border-bottom-left-radius: 28px; border-bottom-right-radius: 28px; }
     .amount-card { max-width: 440px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 18px 20px; box-shadow: 0 8px 24px rgba(30, 58, 138, 0.14); }
     .amount-label { font-size: 14px; color: #4b5563; font-weight: 500; }
@@ -1772,11 +1780,8 @@ app.get("/pay", (req, res) => {
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 12px; border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; transition: transform .08s ease; }
     .tile:active { transform: scale(0.98); }
-    .tile-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .logo { width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; font-weight: 800; color: #fff; }
-    .logo-paytm { background: #002970; }
-    .logo-phonepe { background: #5f259f; }
-    .logo-upi { background: #0f766e; }
+    .tile:disabled { opacity: 0.55; cursor: not-allowed; }
+    .tile-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .tile-other { color: #1f2937; grid-column: 1 / -1; justify-content: space-between; background: #f8fafc; }
     .chev { color: #9ca3af; font-weight: 600; }
     .rules { margin-top: 22px; padding: 14px; border-top: 2px dashed #f87171; border-bottom: 2px dashed #60a5fa; color: #db2777; font-size: 13px; line-height: 1.6; }
@@ -1785,7 +1790,10 @@ app.get("/pay", (req, res) => {
   </style>
 </head>
 <body>
-  <div class="topbar">Payment</div>
+  <div class="topbar">
+    <span>Payment</span>
+    <span class="timer-pill" id="timerBadge">--:--</span>
+  </div>
   <div class="hero">
     <div class="amount-card">
       <div class="amount-label">Intent Amount Payable</div>
@@ -1801,16 +1809,31 @@ app.get("/pay", (req, res) => {
       <div class="section-title">Choose a payment method to pay</div>
       <div class="grid">
         <button class="tile" onclick="openLink('paytm')">
-          <span class="tile-left"><span class="logo logo-paytm">P</span><span>Paytm</span></span>
+          <span class="tile-left">
+            <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="#002970"/>
+              <path d="M6.5 18.5V9.5h4.4c2.3 0 3.7 1.2 3.7 3.1 0 1.9-1.4 3.1-3.7 3.1H9.1v2.8H6.5zm2.6-4.8h1.6c1 0 1.5-.4 1.5-1.1 0-.7-.5-1.1-1.5-1.1H9.1v2.2z" fill="#fff"/>
+              <circle cx="19.5" cy="14" r="3.4" fill="#00baf2"/>
+              <path d="M18.3 14l1.1 1.2 2.1-2.3" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Paytm</span>
+          </span>
           <span class="chev">&gt;</span>
         </button>
         <button class="tile" onclick="openLink('phonepe')">
-          <span class="tile-left"><span class="logo logo-phonepe">Pe</span><span>PhonePe</span></span>
+          <span class="tile-left">
+            <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="#5f259f"/>
+              <path d="M16.8 7.5h-4.1c-1.4 0-2.4 1-2.4 2.4v1.4H8.6v2.2h1.7v4.2c0 1.5 1.1 2.8 2.6 2.8h1.6v-2.2h-1.3c-.4 0-.7-.3-.7-.7v-4.4h2.5v-2.2h-2.5V10c0-.3.2-.5.5-.5h3.6V7.5z" fill="#fff"/>
+              <circle cx="19.8" cy="19.5" r="2.2" fill="#a855f7"/>
+            </svg>
+            <span>PhonePe</span>
+          </span>
           <span class="chev">&gt;</span>
         </button>
         <button class="tile" onclick="openLink('gpay')">
           <span class="tile-left">
-            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
               <rect width="24" height="24" rx="6" fill="#fff" stroke="#e5e7eb"/>
               <path fill="#4285F4" d="M19.2 12.2c0-.5 0-.9-.1-1.3H12v2.5h4.1c-.2 1-.7 1.8-1.6 2.3v1.9h2.6c1.5-1.4 2.1-3.4 2.1-5.4z"/>
               <path fill="#34A853" d="M12 20c2.1 0 3.9-.7 5.2-1.9l-2.6-1.9c-.7.5-1.6.8-2.6.8-2 0-3.7-1.3-4.3-3.1H5v2c1.3 2.6 4 4.1 7 4.1z"/>
@@ -1822,7 +1845,14 @@ app.get("/pay", (req, res) => {
           <span class="chev">&gt;</span>
         </button>
         <button class="tile tile-other" onclick="openLink('other')">
-          <span class="tile-left"><span class="logo logo-upi">UPI</span><span>Other UPI / App</span></span>
+          <span class="tile-left">
+            <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="#f8fafc" stroke="#cbd5e1"/>
+              <path d="M13.8 6.2L19.6 14l-5.8 7.8-2.1-2.8 3.7-5-3.7-5 2.1-2.8z" fill="#ed7d31"/>
+              <path d="M9.6 6.2L15.4 14l-5.8 7.8-2.1-2.8 3.7-5-3.7-5 2.1-2.8z" fill="#097939"/>
+            </svg>
+            <span>Other UPI / App</span>
+          </span>
           <span class="chev">&gt;</span>
         </button>
       </div>
@@ -1837,21 +1867,41 @@ app.get("/pay", (req, res) => {
   <script>
     const orderId = ${JSON.stringify(order.order_id)};
     const links = ${JSON.stringify(links)};
+    const hasDirectUpi = Boolean(links.other && links.other.startsWith("upi://"));
+    let remaining = ${remainingSeconds};
+    let expired = false;
+
+    const timerBadge = document.getElementById("timerBadge");
     function setStatus(msg) {
       const el = document.getElementById("pollNote");
       if (el) el.textContent = msg;
     }
+    function renderCountdown() {
+      const safe = Math.max(0, remaining);
+      const m = String(Math.floor(safe / 60)).padStart(2, "0");
+      const s = String(safe % 60).padStart(2, "0");
+      if (timerBadge) timerBadge.textContent = m + ":" + s;
+    }
+    function disableTiles() {
+      document.querySelectorAll("button.tile").forEach((b) => { b.disabled = true; });
+    }
     function openLink(app) {
+      if (expired) return;
       const isAndroid = /Android/i.test(navigator.userAgent || "");
       const intentUri = links[app + "Intent"] || "";
-      const directUri = links[app] || links.other || "";
+      const directUri = links[app] || "";
 
-      if (app === "other" && !directUri && links.hosted) {
-        window.location.href = links.hosted;
+      if (app === "other") {
+        const target = links.other || links.hosted;
+        if (target) window.location.href = target;
         return;
       }
-      if (!directUri && !intentUri) {
-        setStatus("No UPI intent URI available for this order.");
+
+      if (!hasDirectUpi && !directUri.startsWith("upi://")) {
+        setStatus("Gateway did not return a UPI intent link; use Other UPI / App or scan QR.");
+        if (links.hosted) {
+          window.open(links.hosted, "_blank", "noopener,noreferrer");
+        }
         return;
       }
 
@@ -1860,23 +1910,33 @@ app.get("/pay", (req, res) => {
         return;
       }
 
-      window.location.href = directUri;
-      if (directUri.startsWith("upi://")) {
-        const query = directUri.slice("upi://".length);
-        setTimeout(() => {
-          if (document.visibilityState === "visible") {
-            window.location.href = "intent://" + query + "#Intent;scheme=upi;end";
-          }
-        }, 1000);
-      }
+      window.location.href = directUri || links.other;
     }
+
+    renderCountdown();
+    const countdown = setInterval(() => {
+      if (remaining <= 0) {
+        expired = true;
+        clearInterval(countdown);
+        clearInterval(timer);
+        disableTiles();
+        setStatus("Payment window expired. Please create a new order.");
+        return;
+      }
+      remaining -= 1;
+      renderCountdown();
+    }, 1000);
+
     const timer = setInterval(async () => {
+      if (expired) return;
       try {
         const r = await fetch("/api/h2h/order/" + encodeURIComponent(orderId), { cache: "no-store" });
         const d = await r.json();
         const st = String(d?.data?.status || "").toUpperCase();
         if (st === "PAID" || st === "SUCCESS") {
           clearInterval(timer);
+          clearInterval(countdown);
+          if (timerBadge) timerBadge.textContent = "PAID";
           document.getElementById("payBox").innerHTML = "<h3 style='color:#059669;margin:0 0 8px;'>Payment Confirmed</h3><p style='margin:0;'>UTR: " + (d.data.utr || "-") + "</p>";
         }
       } catch (_) {}
